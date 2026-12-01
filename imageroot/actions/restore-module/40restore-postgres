@@ -48,10 +48,10 @@ chmod 755 restore/20-restore.sh
 podman run \
     --rm --detach \
     --network=none \
-    --volume=./restore/initdb:/docker-entrypoint-initdb.d/:Z \
-    --volume=./restore/20-restore.sh:/restore.sh:ro,Z \
+    --volume=./restore/initdb:/docker-entrypoint-initdb.d/:z \
+    --volume=./restore/20-restore.sh:/restore.sh:ro,z \
     --volume=.:/dumps:z \
-    --volume=postgres-data:/var/lib/postgresql/data:Z \
+    --volume=postgres-data:/var/lib/postgresql/data:z \
     --replace --name=restore_db \
     --env POSTGRES_USER=postgres \
     --env POSTGRES_PASSWORD="${POSTGRES_PASSWORD}" \

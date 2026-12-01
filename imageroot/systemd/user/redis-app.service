@@ -23,7 +23,7 @@ ExecStartPre=/bin/rm -f %t/redis-app.pid %t/redis-app.ctr-id
 ExecStart=/usr/bin/podman run --conmon-pidfile %t/redis-app.pid \
     --cidfile %t/redis-app.ctr-id --cgroups=no-conmon \
     --pod-id-file %t/bigbluebutton.pod-id --replace -d --name redis-app \
-    --volume redis-data:/data:Z \
+    --volume redis-data:/data:z \
     ${REDIS_IMAGE}
 ExecStartPost=/usr/bin/bash -c "while ! podman exec redis-app redis-cli ping >/dev/null 2>&1; do sleep 1; done"
 ExecStop=/usr/bin/podman stop --ignore --cidfile %t/redis-app.ctr-id -t 10
