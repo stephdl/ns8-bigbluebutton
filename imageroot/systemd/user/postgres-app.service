@@ -24,7 +24,7 @@ ExecStart=/usr/bin/podman run --conmon-pidfile %t/postgres-app.pid \
     --env=POSTGRES_USER=postgres \
     --env=POSTGRES_MULTIPLE_DATABASES=bbb_graphql,hasura_app,greenlight \
     --env=TZ=UTC \
-    --volume postgres-data:/var/lib/postgresql/data:Z \
+    --volume postgres-data:/var/lib/postgresql/data:z \
     --volume %S/state/initdb.d:/docker-entrypoint-initdb.d:z \
     ${POSTGRES_IMAGE}
 ExecStartPost=/usr/bin/bash -c "while ! podman exec postgres-app pg_isready -U postgres -q; do sleep 2; done"
