@@ -1,7 +1,14 @@
 {
   "name": "BigBlueButton",
   "description": {
-    "en": "Web conferencing with audio, video, screen sharing, shared notes and recording"
+    "en": "Web conferencing with audio, video, screen sharing, shared notes and recording",
+    "fr": "Visioconférence web avec audio, vidéo, partage d'écran, notes partagées et enregistrement",
+    "it": "Videoconferenza web con audio, video, condivisione dello schermo, note condivise e registrazione",
+    "de": "Webkonferenzen mit Audio, Video, Bildschirmfreigabe, gemeinsamen Notizen und Aufzeichnung",
+    "es": "Videoconferencia web con audio, vídeo, pantalla compartida, notas compartidas y grabación",
+    "pt": "Videoconferência web com áudio, vídeo, partilha de ecrã, notas partilhadas e gravação",
+    "pt_BR": "Videoconferência web com áudio, vídeo, compartilhamento de tela, notas compartilhadas e gravação",
+    "eu": "Web bidezko bideokonferentzia audioarekin, bideoarekin, pantaila partekatzearekin, ohar partekatuekin eta grabaketarekin"
   },
   "categories": ["communication"],
   "authors": [
