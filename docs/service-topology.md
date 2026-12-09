@@ -3,8 +3,8 @@
 What each systemd unit in `imageroot/systemd/user/` is for, and how they are
 ordered. Twenty services and one timer.
 
-The port map and the sizing numbers live in the README's *Architecture*
-section; the reasoning behind the port and rootless decisions lives in
+The port map lives in [architecture](architecture.md#ports), the sizing numbers in the
+[admin guide](admin-guide.md#sizing); the reasoning behind the port and rootless decisions lives in
 [packaging-analysis.md](packaging-analysis.md). This file is the operational
 reference: which unit does what, and why three of them are not in the pod.
 
