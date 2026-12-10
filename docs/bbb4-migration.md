@@ -151,15 +151,38 @@ volume cannot be undone and that is the administrator's call. `freeswitch-sounds
 is the large one.
 
 `update-module.d/15cleanup` stops and disables the four dead units, removes their
-containers, and deletes the settings of services that no longer exist.
+containers, deletes the settings of services that no longer exist, and drops the
+Etherpad keys from Redis.
+
+Etherpad kept every pad in Redis rather than in a volume, so the pads outlive the
+update with nothing left to read them. The cleanup deletes the key names no other
+service could own. `session:`, `group:`, `groups` and `sessionstorage:` are
+Etherpad's too, but a Redis that Greenlight and bbb-web share is no place to
+delete a generic name blind, so those stay.
+
+Stopping the four units is the slow part of the update. Their unit files are gone
+by then, so systemd has no `ExecStop` left and falls back to `SIGTERM`, which
+conmon ignores: each one burns its full 90s `TimeoutStopSec` before the `SIGKILL`.
+They are stopped in one call rather than one at a time, which bounds the step by
+a single timeout instead of four.
 
 ## Release notes
 
-Etherpad pads are not converted. The shared notes of past meetings are lost at
-the update, and so are the notes of any meeting running at that moment.
+Etherpad pads are not converted. The shared notes of past meetings are gone after
+the update, and so are the notes of any meeting running at that moment. What
+survives is the copy inside a recording made before the update: the pad text is
+in its `notes.html`, and that recording still plays under 4.0.
 
-The sound announcement settings disappear. With LiveKit only the mute alert
-remains, and it lives in the browser client.
+The spoken conference prompts disappear with FreeSWITCH. Those were recorded
+voice, played into the conference audio from a sound pack, which is why the
+module carried German and French packs. BigBlueButton 4.0 has no server-side
+prompt at all: it plays short tones in each browser instead, `conf-muted.mp3` and
+`conf-unmuted.mp3` among them. There is nothing left for an announcement language
+to select, so the setting is gone rather than migrated.
+
+The two mute-announcement settings go with it. The 4.0 equivalent,
+`muteUnmuteAudioAlerts`, sits under `userSettingsProps`, so each participant
+already controls that tone from their own client settings menu.
 
 Administrators who want the disk back can remove the three volumes listed above
 by hand.
