@@ -1,0 +1,56 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# BigBlueButton 4.0 drops FreeSWITCH, fsesl-akka, Etherpad and bbb-pads. Their
+# unit files are gone from the new image, but systemd still has them enabled and
+# their containers still running, so stop them here.
+#
+# Idempotent on purpose: update-module.d does not stop on a failing script, so a
+# second update must not trip over what the first one already removed.
+#
+# The volumes mediasoup, freeswitch-meetings and freeswitch-sounds are left in
+# place. They hold scratch and a sound cache, nothing worth keeping, but removing
+# a volume is not reversible and that is the administrator's call.
+#
+
+set -e
+exec 1>&2
+
+DEAD_UNITS="freeswitch.service etherpad-app.service bbb-pads-app.service fsesl-akka-app.service"
+
+# Stop before disable: the unit files are already gone from the new image, and
+# disable alone would leave a running container behind.
+for unit in ${DEAD_UNITS}; do
+    systemctl --user stop "${unit}" 2>/dev/null || true
+    systemctl --user disable "${unit}" 2>/dev/null || true
+done
+systemctl --user daemon-reload
+
+# Without this the four keep showing up in --state=failed long after their unit
+# files are gone, and the next administrator reads that as a broken update.
+systemctl --user reset-failed ${DEAD_UNITS} 2>/dev/null || true
+
+podman rm --ignore -f freeswitch etherpad-app bbb-pads-app fsesl-akka-app
+
+# Settings of services that no longer exist. The sound announcements belonged to
+# FreeSWITCH, the port and listen-address variables to mediasoup.
+python3 - <<'PYEOF'
+import agent
+
+for name in (
+    "SOUNDS_LANGUAGE",
+    "DISABLE_SOUND_MUTED",
+    "DISABLE_SOUND_ALONE",
+    "FS_RTP_MIN_PORT",
+    "FS_RTP_MAX_PORT",
+    "MEDIASOUP_MIN_PORT",
+    "MEDIASOUP_MAX_PORT",
+    "MS_WEBRTC_LISTEN_IPS",
+):
+    agent.unset_env(name)
+PYEOF

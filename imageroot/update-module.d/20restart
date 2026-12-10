@@ -18,16 +18,19 @@ set -e
 # Redirect any output to the journal (stderr)
 exec 1>&2
 
+# New in 4.0, so they have never run on this instance and try-restart would skip
+# them. Enabling is not enough either: nothing in the pod pulls livekit in, it
+# only Wants the pod the other way round.
+systemctl --user enable livekit.service bbb-shared-notes-server-app.service
+
 systemctl --user try-restart \
     bigbluebutton.service \
     postgres-app.service \
     redis-app.service \
-    freeswitch.service \
-    etherpad-app.service \
-    bbb-pads-app.service \
+    livekit.service \
     bbb-web-app.service \
+    bbb-shared-notes-server-app.service \
     apps-akka-app.service \
-    fsesl-akka-app.service \
     bbb-graphql-actions-app.service \
     bbb-graphql-server-app.service \
     bbb-graphql-middleware-app.service \
@@ -38,3 +41,6 @@ systemctl --user try-restart \
     webrtc-sfu.service \
     bbb-webrtc-recorder.service \
     eturnal.service
+
+# A no-op on anything the restart above already brought up.
+systemctl --user start livekit.service bbb-shared-notes-server-app.service
