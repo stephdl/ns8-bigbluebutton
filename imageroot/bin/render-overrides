@@ -120,7 +120,12 @@ for name, src in sources.items():
 for name in ENTRYPOINTS:
     os.chmod(os.path.join(dst_dir, name), 0o755)
 
-peers = [ip for ip in (env.get("PUBLIC_IP", ""), env.get("PRIVATE_IP", "")) if ip]
+# dict.fromkeys, not a set: the order is the rendered config, and the two are the
+# same address whenever the node is not behind NAT, which listed eturnal's peer
+# whitelist twice.
+peers = list(dict.fromkeys(
+    ip for ip in (env.get("PUBLIC_IP", ""), env.get("PRIVATE_IP", "")) if ip
+))
 
 # Read before the substitution table below, which carries the LiveKit API key.
 pw = agent.read_envfile(os.path.join(state_dir, "passwords.env"))
