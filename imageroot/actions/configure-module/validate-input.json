@@ -105,7 +105,7 @@
                 }
             ],
             "title": "LAN IP address",
-            "description": "Optional. When set, LiveKit also advertises this address so clients on the local network connect directly instead of relying on NAT reflection."
+            "description": "Optional, for a node behind NAT. It is the address the TURN relay binds, and it marks the instance as behind NAT. LiveKit advertises the node's own addresses on its own, so leaving this empty does not stop local clients connecting directly."
         },
         "turn_enabled": {
             "type": "boolean",

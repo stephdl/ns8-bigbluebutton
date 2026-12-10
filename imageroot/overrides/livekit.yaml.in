@@ -24,8 +24,13 @@ rtc:
   # clients that cannot send UDP.
   tcp_port: 0
   allow_tcp_fallback: false
+  # wg0 is the NethServer cluster mesh, reachable by no client. Left in, every
+  # remote peer is offered that candidate and has to wait for it to time out.
+  # A VPN interface is deliberately not excluded: a road warrior reaches the node
+  # through it.
   interfaces:
     excludes:
+      - wg0
       - docker0
       - podman0
       - cni-podman0
