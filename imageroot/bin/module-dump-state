@@ -11,8 +11,13 @@
 set -e
 exec 1>&2 # Redirect any output to the journal (stderr)
 
-# greenlight is the only database holding instance data. bbb-graphql-server drops
-# and recreates bbb_graphql on every start, and reapplies hasura_app's metadata
-# from the image, so both are derived and a dump of either would only go stale.
+# greenlight and blocknote_app are the databases holding instance data:
+# Greenlight's rooms and users, and the shared notes of past meetings.
+# bbb-graphql-server drops and recreates bbb_graphql on every start, and
+# reapplies hasura_app's metadata from the image, so both are derived and a dump
+# of either would only go stale.
 echo "Dumping greenlight"
 podman exec postgres-app pg_dump -U postgres --format=c greenlight > greenlight.pg_dump
+
+echo "Dumping blocknote_app"
+podman exec postgres-app pg_dump -U postgres --format=c blocknote_app > blocknote.pg_dump

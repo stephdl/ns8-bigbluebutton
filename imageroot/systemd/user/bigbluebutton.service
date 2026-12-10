@@ -4,7 +4,7 @@
 #
 
 #
-# Pod master unit. freeswitch, webrtc-sfu and bbb-webrtc-recorder are NOT in it:
+# Pod master unit. livekit, webrtc-sfu and bbb-webrtc-recorder are NOT in it:
 # they run in the host network namespace. See docs/packaging-analysis.md.
 #
 # The --add-host entries point every peer at 127.0.0.1, which is BigBlueButton's
@@ -14,15 +14,13 @@
 [Unit]
 Description=Podman bigbluebutton.service
 Requires=postgres-app.service redis-app.service bbb-web-app.service \
-    nginx-app.service etherpad-app.service \
-    bbb-pads-app.service bbb-export-annotations-app.service \
-    apps-akka-app.service fsesl-akka-app.service \
+    nginx-app.service bbb-shared-notes-server-app.service \
+    bbb-export-annotations-app.service apps-akka-app.service \
     bbb-graphql-server-app.service bbb-graphql-actions-app.service \
     bbb-graphql-middleware-app.service greenlight-app.service
 Before=postgres-app.service redis-app.service bbb-web-app.service \
-    nginx-app.service etherpad-app.service \
-    bbb-pads-app.service bbb-export-annotations-app.service \
-    apps-akka-app.service fsesl-akka-app.service \
+    nginx-app.service bbb-shared-notes-server-app.service \
+    bbb-export-annotations-app.service apps-akka-app.service \
     bbb-graphql-server-app.service bbb-graphql-actions-app.service \
     bbb-graphql-middleware-app.service recordings-app.service greenlight-app.service
 
@@ -50,8 +48,6 @@ ExecStartPre=/usr/bin/podman pod create \
     --add-host=postgres:127.0.0.1 \
     --add-host=redis:127.0.0.1 \
     --add-host=bbb-web:127.0.0.1 \
-    --add-host=etherpad:127.0.0.1 \
-    --add-host=bbb-pads:127.0.0.1 \
     --add-host=bbb-shared-notes-server:127.0.0.1 \
     --add-host=apps-akka:127.0.0.1 \
     --add-host=bbb-graphql-server:127.0.0.1 \
@@ -59,7 +55,7 @@ ExecStartPre=/usr/bin/podman pod create \
     --add-host=bbb-graphql-middleware:127.0.0.1 \
     --add-host=nginx:127.0.0.1 \
     --add-host=greenlight:127.0.0.1 \
-    --add-host=freeswitch:10.0.2.2 \
+    --add-host=livekit:10.0.2.2 \
     --add-host=webrtc-sfu:10.0.2.2 \
     --replace
 ExecStart=/usr/bin/podman pod start --pod-id-file %t/bigbluebutton.pod-id

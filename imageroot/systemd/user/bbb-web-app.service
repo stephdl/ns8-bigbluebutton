@@ -6,7 +6,7 @@
 [Unit]
 Description=Podman bbb-web-app.service
 BindsTo=bigbluebutton.service
-After=bigbluebutton.service redis-app.service etherpad-app.service bbb-pads-app.service
+After=bigbluebutton.service redis-app.service
 
 [Service]
 Environment=PODMAN_SYSTEMD_UNIT=%n

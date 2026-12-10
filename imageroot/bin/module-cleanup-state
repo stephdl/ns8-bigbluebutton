@@ -7,4 +7,4 @@
 # Runs with CWD=state/ right after Restic has taken the backup.
 #
 
-rm -vf greenlight.pg_dump
+rm -vf greenlight.pg_dump blocknote.pg_dump

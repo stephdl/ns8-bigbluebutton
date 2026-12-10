@@ -1,0 +1,37 @@
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Shared notes since BigBlueButton 4.0, replacing etherpad and bbb-pads. Its
+# entrypoint creates the blocknote_app role and database on every start, so it
+# needs the Postgres superuser password and must wait for postgres-app.
+#
+
+[Unit]
+Description=Podman bbb-shared-notes-server-app.service
+BindsTo=bigbluebutton.service
+After=bigbluebutton.service redis-app.service postgres-app.service bbb-web-app.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=%S/state/environment
+EnvironmentFile=-%S/state/passwords.env
+WorkingDirectory=%S/state
+Restart=always
+TimeoutStopSec=90
+ExecStartPre=/bin/rm -f %t/bbb-shared-notes-server-app.pid %t/bbb-shared-notes-server-app.ctr-id
+ExecStart=/usr/bin/podman run --conmon-pidfile %t/bbb-shared-notes-server-app.pid \
+    --cidfile %t/bbb-shared-notes-server-app.ctr-id --cgroups=no-conmon \
+    --pod-id-file %t/bigbluebutton.pod-id --replace -d --name bbb-shared-notes-server-app \
+    --env-file=%S/state/passwords.env \
+    ${BBB_SHARED_NOTES_SERVER_IMAGE}
+ExecStop=/usr/bin/podman stop --ignore --cidfile %t/bbb-shared-notes-server-app.ctr-id -t 3
+ExecStopPost=/usr/bin/podman rm --ignore -f --cidfile %t/bbb-shared-notes-server-app.ctr-id
+SyslogIdentifier=%u
+PIDFile=%t/bbb-shared-notes-server-app.pid
+Type=forking
+
+[Install]
+WantedBy=default.target
