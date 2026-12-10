@@ -41,14 +41,22 @@ Check if the port ranges were allocated
     # The platform allocates from the labels in build-images.sh, and
     # bin/apply-port-layout splits the UDP range. If any of these are missing
     # the units will start with empty port variables.
+    #
+    # Only the two the stable release and this one share: the update scenario is
+    # still running the stable image here, and reaches 4.0 further down.
     ${output} =    Execute Command    runagent -m ${module_id} env
     Should Contain    ${output}    NGINX_PORT=
     Should Contain    ${output}    REDIS_PORT=
+
+Check if the LiveKit ports were allocated
+    Skip If    '${SCENARIO}' == 'update'    the stable release has no LiveKit yet, the update test covers it
+    ${output} =    Execute Command    runagent -m ${module_id} env
     Should Contain    ${output}    LIVEKIT_PORT=
     Should Contain    ${output}    LIVEKIT_MIN_PORT=
     Should Contain    ${output}    LIVEKIT_MAX_PORT=
 
 Check if the LiveKit range is the expected size
+    Skip If    '${SCENARIO}' == 'update'    the stable release has no LiveKit yet, the update test covers it
     LiveKit range should be    8192
 
 Check if the secrets file is not world readable
@@ -79,7 +87,10 @@ Check if get-configuration mirrors what was set
     &{config} =    Evaluate    json.loads('''${output}''')    modules=json
     Should Be Equal As Strings    ${config.host}    ${TEST_HOST}
     Should Be Equal As Strings    ${config.public_address}    ${TEST_PUBLIC_ADDRESS}
-    Dictionary Should Contain Key    ${config}    livekit_port_range
+    # Renamed from mediasoup_port_range in 4.0, so only the image under test has it.
+    IF    '${SCENARIO}' != 'update'
+        Dictionary Should Contain Key    ${config}    livekit_port_range
+    END
 
 Record the state before the update
     Skip If    '${SCENARIO}' != 'update'    scenario is ${SCENARIO}, nothing to update
@@ -117,6 +128,18 @@ Check if bigbluebutton survives the update
     ${rc} =    Execute Command    runagent -m ${module_id} test -e custom/upgrade-probe
     ...    return_rc=True  return_stdout=False
     Should Be Equal As Integers    ${rc}  0    state/custom lost its content
+    # The hooks had to allocate a third TCP port and re-split the UDP range: the
+    # stable release this started from has neither.
+    ${output} =    Execute Command    runagent -m ${module_id} env
+    Should Contain    ${output}    LIVEKIT_PORT=
+    Should Contain    ${output}    LIVEKIT_MIN_PORT=
+    Should Contain    ${output}    LIVEKIT_MAX_PORT=
+    Should Not Contain    ${output}    MEDIASOUP_MIN_PORT=
+    Should Not Contain    ${output}    FS_RTP_MIN_PORT=
+    Should Not Contain    ${output}    SOUNDS_LANGUAGE=
+    ${config} =    Execute Command    api-cli run module/${module_id}/get-configuration
+    &{config} =    Evaluate    json.loads('''${config}''')    modules=json
+    Dictionary Should Contain Key    ${config}    livekit_port_range
     # The update keeps the TURN relay range, and leaves TURN itself off.
     LiveKit range should be    8192
     ${relay} =    Execute Command    runagent -m ${module_id} printenv TURN_RELAY_MIN_PORT
