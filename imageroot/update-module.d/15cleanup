@@ -23,12 +23,13 @@ exec 1>&2
 
 DEAD_UNITS="freeswitch.service etherpad-app.service bbb-pads-app.service fsesl-akka-app.service"
 
-# Stop before disable: the unit files are already gone from the new image, and
-# disable alone would leave a running container behind.
-for unit in ${DEAD_UNITS}; do
-    systemctl --user stop "${unit}" 2>/dev/null || true
-    systemctl --user disable "${unit}" 2>/dev/null || true
-done
+# One stop for all four, not one per unit. Their files are already gone from the
+# new image, so systemd has no ExecStop left to run and falls back to SIGTERM,
+# which conmon ignores: each unit then burns its full 90s TimeoutStopSec before
+# the SIGKILL. Serially that measured 361s of a 526s update. In parallel the
+# whole step is bounded by one timeout instead of four.
+systemctl --user stop ${DEAD_UNITS} 2>/dev/null || true
+systemctl --user disable ${DEAD_UNITS} 2>/dev/null || true
 systemctl --user daemon-reload
 
 # Without this the four keep showing up in --state=failed long after their unit
@@ -36,6 +37,23 @@ systemctl --user daemon-reload
 systemctl --user reset-failed ${DEAD_UNITS} 2>/dev/null || true
 
 podman rm --ignore -f freeswitch etherpad-app bbb-pads-app fsesl-akka-app
+
+# Etherpad kept every pad in Redis, not in a volume, so the pads of past meetings
+# survive the update with no reader left: 4.0 stores shared notes in Postgres.
+# Their content is only reachable through the notes.html of a recording made
+# before the update, which this does not touch.
+#
+# Only names no other service could own. session:, group:, groups and
+# sessionstorage: are Etherpad's too, but too generic to delete blind on a Redis
+# that Greenlight and bbb-web also use. Dead keys cost a few kilobytes; deleting
+# a live one costs a meeting.
+for pattern in 'pad:*' 'pad2readonly:*' 'readonly2pad:*' 'globalAuthor:*' \
+               'mapper2author:*' 'mapper2group:*' 'author2sessions:*' \
+               'group2sessions:*' 'ueberDB:*'; do
+    podman exec redis-app sh -c \
+        "redis-cli --scan --pattern '${pattern}' | xargs -r -n 100 redis-cli DEL" \
+        >/dev/null 2>&1 || true
+done
 
 # Settings of services that no longer exist. The sound announcements belonged to
 # FreeSWITCH, the port and listen-address variables to mediasoup.
