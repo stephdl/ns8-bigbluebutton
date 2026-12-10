@@ -1,127 +1,175 @@
 # Moving to BigBlueButton 4
 
-Status: analysis only, October 2026. Nothing here is implemented yet.
+Status: implemented, December 2026. Not released yet.
 
 ## In short
 
-BigBlueButton 4.0.0 came out on 14 October 2026. We are not ready to ship it.
+BigBlueButton 4.0 came out on 14 October 2026. The upstream bigbluebutton/docker
+project published the 4.0.3 images on 21 November 2026, on its `bbb-4.0.3`
+branch. The module now builds on those.
 
-The module runs the container images built by the bigbluebutton/docker project. That project has a `bbb4` branch, but it only started on 21 October 2026. No 4.0 image is published on Docker Hub yet, and the media service it uses is still a beta. We wait for those images first.
+The big change is the media server. LiveKit carries audio, cameras and screen
+sharing. mediasoup is gone. FreeSWITCH is still in the upstream compose file, but
+only behind `ENABLE_SIP_DIALIN`, together with a new `livekit-sip` service. The
+module does not offer SIP dial-in, so it ships neither.
 
-The big change in 4.0 is the media server. LiveKit now carries audio, cameras and screen sharing. FreeSWITCH and mediasoup are gone from the docker images. Shared notes also change: Etherpad is removed and replaced by a new notes service.
+Shared notes also change. Etherpad and bbb-pads are replaced by
+`bbb-shared-notes-server`, which keeps notes in a Postgres database called
+`blocknote_app`.
 
-For us, this means four services go away and two new ones come in. The UDP port layout changes, one TCP port is added, and a few settings in the UI no longer make sense.
+Four services go away and two come in. The UDP split changes, one TCP port is
+added, and the sound announcement settings disappear from the interface.
 
-An in-place update from 3.x is possible. Users do not need to reinstall. Greenlight data, the database and old recordings stay as they are. What is lost on update is small: notes of meetings running at that moment, and the FreeSWITCH sound announcement options.
+An in-place update from 3.x works. Greenlight data, the database and old
+recordings stay. What is lost is the content of Etherpad pads, which is not
+converted, and the sound announcement options.
 
-The update script is the largest piece of work. It must be tested from a real 3.x install before we propose anything.
+## One caveat: the SFU is a beta
 
-## What changes upstream
+Upstream pins `bbb-webrtc-sfu` to `v2.25.0-beta.3` on the `bbb-4.0.3` branch, and
+its CHANGELOG still reads `Unreleased`. There is no stable release of that
+component for 4.0. The module carries the same beta.
 
-LiveKit is the new default media server. The official packages keep FreeSWITCH and mediasoup as an option, but the docker images do not ship them anymore.
+`renovate.json` puts that one image on `semver` versioning so the stable is
+offered when it appears. Docker versioning would read `-beta.3` as a
+compatibility suffix that has to stay byte-identical, and `isCompatible` would be
+false for every candidate, the stable included. Nothing would ever be proposed.
+Drop that rule once a stable tag is pinned.
 
-Etherpad and bbb-pads are removed. Shared notes now run on `bbb-shared-notes-server`, which stores notes in Postgres. Old Etherpad pads are not converted.
+## Images
 
-A few things are removed from the API and the config: the `/api/rest/clientSettings` endpoint, `sharedNotesEditor`, `notes_endpoint` in the recording config, and the old layouts (`CUSTOM_LAYOUT`, `SMART_LAYOUT` and so on).
+The `alangecker/*` tags move as a set. Mixing BigBlueButton component versions is
+not supported upstream.
 
-## What we must change in the module
+Added: `bbb-docker-livekit:v1.13.11` and `bbb-shared-notes-server:v4.0.3`.
+Removed: `bbb-docker-freeswitch`, `bbb-docker-fsesl-akka`, `bbb-docker-etherpad`,
+`bbb-docker-pads`. Everything else moves to `v4.0.3`, except the SFU and the
+recorder, which carry their own version numbers.
 
-Images. Drop freeswitch, fsesl-akka, etherpad and pads. Add `livekit/livekit-server` and `alangecker/bbb-shared-notes-server`. Bump everything else to the 4.0 tags as one set.
+Greenlight, postgres, redis and eturnal do not move.
 
-Services. Remove the four matching systemd units. Add a LiveKit unit on the host network, like webrtc-sfu, and a shared notes unit inside the pod.
+## Services
 
-Ports. Keep the same 9216 UDP ports, so existing installs keep their range. Split them as 8192 for LiveKit and 1024 for the eturnal relay. LiveKit also needs one TCP port for its signaling, so `tcp-ports-demand` goes from 2 to 3.
+`livekit.service` runs in the host network namespace, like webrtc-sfu and the
+recorder. WebRTC media has to bind the node's real addresses, and a userspace
+relay would ruin it. It takes `SYS_NICE` and `SYS_RESOURCE`, which freeswitch
+already took rootless, so nothing new is needed there.
 
-TURN. The upstream LiveKit config sets no TURN server. We must point LiveKit to our eturnal, or users behind strict firewalls lose audio and video.
+Its API key is in the rendered config, not in the environment. The `LIVEKIT_KEYS`
+variable takes `bbb: <secret>`, and the space would split the podman argument.
+`state/overrides/livekit.yaml` is written with mode 0600 for the same reason the
+Greenlight and eturnal environment files are.
 
-Settings. The sound language and the "muted" and "alone" announcements belong to FreeSWITCH. With LiveKit only the mute alert remains, and it lives in the browser client. The UI and the configure action must change, but the action must still accept the old fields so restores of 3.x backups keep working.
+`bbb-shared-notes-server-app.service` runs in the pod. Its entrypoint creates the
+`blocknote_app` role and database itself on every start, so it needs the Postgres
+superuser password and has to wait for postgres-app and bbb-web. The role
+password is the upstream literal. Postgres is published on no port and stays
+inside the pod.
 
-Update script. It must create the new LiveKit secret, recompute the ports, clean Etherpad keys from Redis and drop old environment variables.
+`webrtc-sfu.service` stays, with `MEDIA_SERVER_ADAPTERS` set to an empty list.
+That turns the mediasoup and FreeSWITCH adapters off. It signals to LiveKit over
+loopback and still terminates the recorder leg.
 
-## Open questions
+## Ports
 
-Can NS8 give one more TCP port to a module that is already installed, when the demand goes from 2 to 3? If not, LiveKit signaling must share one of the two existing ports.
+The UDP total stays at 9216, so an install that is updated keeps the range it was
+given. The split changes: 8192 ports for LiveKit, which are public and declared
+in the firewall, and 1024 for the eturnal relay, which is bound on the host and
+not public. The 1024 FreeSWITCH RTP ports are gone.
 
-Does LiveKit accept a TURN REST shared secret, as eturnal uses, or only fixed credentials?
+TCP goes from 2 to 3. The third is LiveKit's signalling port. A fresh install
+takes it from the contiguous range in `create-module/05setenvs`. An install
+updated from 3.x only holds two, so `update-module.d/08livekit-port` asks the
+node for one more with `agent.allocate_ports(1, "tcp", keep_existing=True)`. That
+writes a second one-port range and leaves the first alone, which matters:
+`NGINX_PORT` is in the Traefik route and `REDIS_PORT` is in the host-network
+units, and both would otherwise move.
 
-Is Greenlight 3.9 fully compatible with BigBlueButton 4.0? Probably yes, but not checked.
+The node refuses the call when a module already holds as many TCP ports as its
+image asks for. It does not here: ns8-core writes `cluster/tcp_ports_demand` and
+the new authorizations from the image labels before it dispatches update-module
+to the module, in `cluster/actions/update-module/50update`. The `portsadm` role
+on `node` is declared in `build-images.sh` for the same reason.
 
-## Suggested order
+## NAT
 
-First, build or wait for the 4.0 images. Then wire LiveKit, webrtc-sfu, nginx and the ports, and test calls on a lab node. Then switch shared notes. Then remove FreeSWITCH and clean the UI. Write the update script last, and test it from an installed 3.x.
+mediasoup took two listen addresses, one bound and one announced, from
+`MS_WEBRTC_LISTEN_IPS`. LiveKit takes `rtc.node_ip` for the announced address and
+`rtc.advertise_internal_ip` to keep the node's own address as a second candidate.
+That spares internal clients the NAT reflection many routers do not do.
+`rtc.use_external_ip` stays false, or `node_ip` has no effect.
 
-## Details
+`MS_WEBRTC_LISTEN_IPS` is removed from the environment on update.
 
-### Sources
+## TURN
 
-- bigbluebutton/docker, branch `bbb4`, commit `74c67d2` (21 October 2026), compared with tag `v3.0.39`.
-- bigbluebutton/bigbluebutton tag `v4.0.0`, files `docs/docs/new-features.md`, `docs/docs/administration/configure-firewall.md` and `docs/docs/administration/customize.md`.
-- Docker Hub tags of `alangecker/*` checked on 25 October 2026. The newest is v3.0.39 and no v4 tag exists.
+Unchanged. eturnal still runs, and bbb-web still hands the client its ICE servers
+through `turn-stun-servers.xml`, rendered from `TURN_ENABLED`. LiveKit takes no
+TURN configuration of its own.
 
-### Upstream versions in `bbb4` (`repos/tags`)
+## Settings
 
-```
-repos/bbb-playback v5.4.7
-repos/bbb-webhooks v3.7.0
-repos/bbb-webrtc-recorder v0.14.0
-repos/bbb-webrtc-sfu v2.25.0-beta.2
-repos/bigbluebutton v4.0.0
-repos/freeswitch v1.11.3
-```
+The sound announcements belonged to FreeSWITCH. `sounds_language`,
+`disable_sound_muted` and `disable_sound_alone` are gone from the interface, from
+`configure-module` and from `get-configuration`. Neither schema sets
+`additionalProperties: false`, so a payload from 3.x that still carries them
+validates and is ignored. That is what keeps a restore of a 3.x backup working.
 
-The compose file uses `livekit/livekit-server:v1.13.10` and `redis:8.10-alpine`.
+The vendored German and French sound packs are deleted, with the script that
+refreshed them.
 
-### Upstream compose changes (v3.0.39 to bbb4)
+`get-configuration` renames `mediasoup_port_range` to `livekit_port_range`.
 
-- `freeswitch` and `fsesl-akka` services removed.
-- `etherpad` and `bbb-pads` removed, along with the `USE_INSECURE_ETHERPAD` switch.
-- `livekit` added with `network_mode: host`, config in `mod/livekit/livekit.yaml` and `LIVEKIT_KEYS: "bbb: ${LIVEKIT_SECRET}"`.
-- `webrtc-sfu` gets `LIVEKIT_SECRET` and `MEDIA_SERVER_ADAPTERS: "[]"`. It loses `ESL_PASSWORD`, `MS_WEBRTC_LISTEN_IPS`, host networking and the io_uring settings.
-- `bbb-shared-notes-server` uses the image `alangecker/bbb-shared-notes-server:${TAG_BBB}` and depends on redis, postgres and bbb-web.
-- Env: `ETHERPAD_API_KEY`, `FSESL_PASSWORD`, `SOUNDS_LANGUAGE`, `DISABLE_SOUND_MUTED` and `DISABLE_SOUND_ALONE` removed. `LIVEKIT_SECRET` added.
+## Secrets
 
-### Upstream config file changes
+`LIVEKIT_SECRET` is the LiveKit API key, shared by livekit, webrtc-sfu and the
+recorder. `PAGE_TOKEN_SECRET` is new in 4.0 and signs bbb-web's page tokens.
+Both are added to an existing install by `update-module.d/05secrets`, which runs
+`generate-secrets`.
 
-- `webrtc-sfu/config.yaml`: the `freeswitch` and `mediasoup` blocks are removed. A new block is added:
+`ETHERPAD_API_KEY`, `FSESL_PASSWORD` and `ESL_PASSWORD` are deleted from
+`state/passwords.env`. Dropping them from the generator was not enough: the merge
+keeps whatever the file already holds, so they are removed explicitly.
 
-  ```yaml
-  livekit:
-    enabled: true
-    host: http://10.7.7.1:7880
-    bbbDomain: BBB_DOMAIN
-    tokenTTL: 14400
-    key: bbb
-  ```
+## Backup
 
-- `livekit/livekit.yaml`: port 7880, RTC range 16384-32768, `tcp_port: 0`, `allow_tcp_fallback: false`, `interfaces.excludes: [docker0]`, Redis, a webhook to `http://webrtc-sfu:3040/livekit-webhook` with `api_key: bbb`, audio levels, and codecs opus, red, vp8 and rtx. No TURN servers are set.
-- `nginx/bbb/livekit.nginx`: `location /livekit/` proxies WebSocket traffic to port 7880.
-- `nginx/bbb/graphql.nginx`: `/api/rest/clientSettings` is removed.
-- `nginx/bbb/bbb-shared-notes-server.nginx`: adds the `Meeting-Name` and `Meeting-Create-Time` headers from `auth_request`.
-- `bbb-web.properties`: `sharedNotesEditor` is removed.
-- `bbb-web/entrypoint.sh`: the classpath becomes `-cp .`.
-- `recordings/recording.yml`: `notes_endpoint` is removed. Notes are now read from `bn_notes_endpoint`, which defaults to `http://127.0.0.1:8787/loopback/api/documents`.
-- `base-java`: `MALLOC_ARENA_MAX=2`.
-- `apps-akka/entrypoint.sh` still sets `public.pads.url`, which 4.0 removes.
+`blocknote_app` is dumped alongside Greenlight, so the shared notes of past
+meetings survive a restore.
 
-### Notes from the official 4.0 docs
+It is restored apart from the other three databases. It is not in
+`POSTGRES_MULTIPLE_DATABASES`, because the notes server creates it itself owned by
+a role of the same name, and the initdb script would hand it to postgres instead.
+Its objects keep their owner for the same reason, so `pg_restore` runs without
+`--no-owner`. A backup taken before 4.0 carries no such dump and the step is
+skipped.
 
-- Per meeting, a media type can go back to the old stack with `audioBridge=bbb-webrtc-sfu` (or `freeswitch`), `cameraBridge` or `screenShareBridge`. This does not help us, since the docker images ship no FreeSWITCH.
-- The docs strongly recommend `rtc.interfaces.includes` in livekit.yaml. Without it, recent LiveKit versions can cause CPU spikes.
-- Firewall: UDP 16384-32768 is used by LiveKit. Signaling goes through HTTPS on 443 via nginx.
-- With LiveKit audio, the mute sound is controlled in `bbb-html5.yml` with `public.app.defaultSettings.application.muteUnmuteAudioAlerts`.
-- `public.media.audio.defaultFullAudioBridge` and `defaultListenOnlyBridge` now default to `livekit`.
-- Phone dial-in uses `livekit-sip`, which is not in bbb-docker. The module does not offer dial-in today.
+## What an update leaves behind
 
-### Files touched in this repo
+The volumes `mediasoup`, `freeswitch-meetings` and `freeswitch-sounds` stay on
+disk. They hold scratch and a sound cache, nothing worth keeping, but removing a
+volume cannot be undone and that is the administrator's call. `freeswitch-sounds`
+is the large one.
 
-- `build-images.sh`: image list, `tcp-ports-demand`, port comments.
-- `imageroot/systemd/user/`: remove `freeswitch.service`, `fsesl-akka-app.service`, `etherpad-app.service` and `bbb-pads-app.service`. Add `livekit.service` and `bbb-shared-notes-server-app.service`. Update `Requires`, `After` and `--add-host` in `bigbluebutton.service` and `recordings-app.service`.
-- `imageroot/bin/apply-port-layout`: new split, LiveKit then the TURN relay. Drop the FreeSWITCH RTP range.
-- `imageroot/overrides/`: new `livekit.yaml.in`. Update `webrtc-sfu-config.yaml.in`, `nginx.conf.in`, `bbb-web.properties.tmpl`, `bbb-web-entrypoint.sh` and `apps-akka-entrypoint.sh`. Drop `freeswitch-entrypoint.sh` and `turn-stun-servers.xml` if they are only used by FreeSWITCH.
-- `imageroot/bin/generate-secrets` and `update-module.d/05secrets`: add `LIVEKIT_SECRET`, drop `FSESL_PASSWORD` and `ETHERPAD_API_KEY`.
-- `imageroot/bin/bigbluebutton-periodic`: drop the FreeSWITCH clock resync if present.
-- `imageroot/bin/detect-addresses`, `turn-relay-address`, `etc/state-include.conf`: drop FreeSWITCH and Etherpad references.
-- `imageroot/sounds/`: the French FreeSWITCH sounds are no longer used.
-- `imageroot/actions/configure-module/validate-input.json`, `10configure_environment_vars`, `get-configuration`, `ui/src/views/Settings.vue`: rework the sound settings. Map `disable_sound_muted` to `muteUnmuteAudioAlerts` and keep accepting the old fields.
-- `update-module.d/`: new secret, ports, Redis cleanup of Etherpad keys (`pad:*`, `globalAuthor:*`, and so on), removal of old env variables.
-- `tests/bigbluebutton.robot`, `README.md`, `docs/`: port range and component list.
+`update-module.d/15cleanup` stops and disables the four dead units, removes their
+containers, and deletes the settings of services that no longer exist.
+
+## Release notes
+
+Etherpad pads are not converted. The shared notes of past meetings are lost at
+the update, and so are the notes of any meeting running at that moment.
+
+The sound announcement settings disappear. With LiveKit only the mute alert
+remains, and it lives in the browser client.
+
+Administrators who want the disk back can remove the three volumes listed above
+by hand.
+
+## Sources
+
+- bigbluebutton/docker, branch `bbb-4.0.3`, compared with tag `v3.0.39`.
+- `mod/livekit/livekit.yaml`, `mod/webrtc-sfu/config.yaml`,
+  `mod/nginx/bbb/livekit.nginx` and `mod/bbb-shared-notes-server/entrypoint.sh`
+  from that branch.
+- livekit/livekit `config-sample.yaml` at tag `v1.13.11` for `node_ip`,
+  `advertise_internal_ip` and the interface filter.
+- Docker Hub tags of `alangecker/*` checked on 10 December 2026.

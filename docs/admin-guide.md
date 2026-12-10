@@ -12,7 +12,7 @@ The examples use the instance `bigbluebutton1`.
 UDP ports, and an SFU plus an audio mixer saturate the CPU of a node well before its ports.
 
 **A public IP address reachable over UDP.** WebRTC media does not travel over the Traefik HTTPS
-port. The mediasoup UDP range must be reachable from the Internet. The module opens it in the
+port. The LiveKit UDP range must be reachable from the Internet. The module opens it in the
 node firewall by itself, but a router in front of the node must forward it. Settings shows the
 range.
 
@@ -37,26 +37,25 @@ certificate.
 BigBlueButton asks for 8 cores and 16 GB for a server of this shape. The stack starts on less,
 and memory runs out first, not CPU.
 
-**What the stack costs before anybody joins.** Measured on an idle instance with two participants
-connected, the containers hold about 3.2 GB: `bbb-web` 759 MB, `apps-akka` 398 MB, `etherpad`
-393 MB, `fsesl-akka` 355 MB, `webrtc-sfu` 353 MB, `bbb-graphql-server` 314 MB, the rest below 200
-MB each. Three JVMs, a Hasura engine, a Rails application and a Node SFU run, with or without a
-meeting. On a 7.5 GB node, that is 4.5 GB gone at rest.
+**What the stack costs before anybody joins.** The heaviest containers on an idle instance are
+`bbb-web` around 760 MB, `apps-akka` around 400 MB, `webrtc-sfu` around 350 MB and
+`bbb-graphql-server` around 310 MB, the rest below 200 MB each. Two JVMs, a Hasura engine, a
+Rails application, a Node signalling bridge and the LiveKit media server run, with or without a
+meeting. Count on a few gigabytes gone at rest on a node of this size.
 
-**Cores.** The SFU forwards every video stream to every subscriber without transcoding.
-FreeSWITCH mixes the audio of everyone in a conference. Both grow with the participants.
-mediasoup runs one worker per core by default. Recording is the heaviest consumer, and it is on
-by default: its processing competes with the live meeting. Turning it off gives back capacity.
+**Cores.** LiveKit forwards every audio and video stream to every subscriber without
+transcoding, so the cost grows with the participants, not with the meeting count. Recording is
+the heaviest consumer, and it is on by default: its processing competes with the live meeting.
+Turning it off gives back capacity.
 
 **Bandwidth is rarely the limit**, thanks to `cameraQualityThresholds`. Every camera drops to
 100 kbps once a meeting reaches 8 participants, then 90, 70, 50, 40 and 30 kbps at 12, 15, 20,
 25 and 30. A 20-person meeting showing five cameras each costs about 20 × 5 × 50 kbps = 5 Mbps
-upstream, plus about 40 kbps of mixed audio per participant. Do not tune those thresholds away:
+upstream, plus about 40 kbps of audio per participant. Do not tune those thresholds away:
 an SFU multiplies every extra kbps by the number of receivers.
 
-**Ports are never the limit.** The 7168 mediasoup ports allow 3584 concurrent transports, since
-each binds one socket per announced address, and this module announces two when the LAN address
-is set.
+**Ports are never the limit.** The 8192 LiveKit ports are far more than a node of this size can
+carry participants.
 
 **What to expect.** On 8 vCPU and 7.5 GB with recording off, about 25 to 40 participants with
 cameras, or 60 to 80 with audio only. This is an order of magnitude, reasoned from the measured
@@ -78,7 +77,7 @@ The output returns the instance name:
 {"module_id": "bigbluebutton1", "image_name": "bigbluebutton", "image_url": "ghcr.io/stephdl/bigbluebutton:latest"}
 ```
 
-At install, the module takes 2 TCP and 9216 UDP ports from the node, opens the mediasoup range
+At install, the module takes 3 TCP and 9216 UDP ports from the node, opens the LiveKit range
 in the firewall, generates its secrets and detects the public and LAN addresses of the node.
 
 ## Pages of the module
@@ -86,7 +85,7 @@ in the firewall, generates its secrets and detects the public and LAN addresses 
 **Status** shows the services, the images, the volumes and the state of the TURN server.
 
 **Settings** holds the host name, Let's Encrypt, the addresses, TURN, recording, the meeting
-features, the announcements and the welcome message. It warns when the certificate does not
+features and the welcome message. It warns when the certificate does not
 match the host name, or when the bootstrap password is still in use.
 
 **Recordings** lists the published recordings with their room, owner, start, end and duration.
@@ -117,9 +116,6 @@ api-cli run module/bigbluebutton1/configure-module --data - <<EOF
   "enable_audio_captions": false,
   "audio_captions_language": "browserLanguage",
   "learning_dashboard_max_age_days": 7,
-  "sounds_language": "en-us-callie",
-  "disable_sound_muted": false,
-  "disable_sound_alone": false,
   "welcome_message": "",
   "welcome_footer": ""
 }
@@ -154,8 +150,6 @@ means the address detected at install. The Settings page can detect both address
 | `turn_ext_secret` | empty | The shared secret of that server. Required with it. Leave it out to keep the stored value. |
 | `enable_recording` | `true` | Recordings capture audio, video, chat, shared notes and presentations. Off, the recording containers are stopped. |
 | `recording_max_age_days` | `0` | How long a recording stays after the meeting. `0` keeps it forever, otherwise 1 to 180 days. Deletion goes through `bbb-record --delete`, so the database and the published files stay consistent. |
-| `sounds_language` | `en-us-callie` | Language of the spoken announcements. See below. |
-| `disable_sound_muted`, `disable_sound_alone` | `false` | Turn off the "you are muted" and "you are alone" announcements. |
 | `welcome_message`, `welcome_footer` | empty | Shown in the chat when a meeting starts. |
 | `enable_learning_dashboard` | `true` | Moderators can open a dashboard with the connection time, talking time, chat messages, emojis and poll answers of each participant. Access is by shared link, not by role: whoever holds the link reads it. |
 | `enable_external_videos` | `true` | A moderator can play a YouTube or media URL in sync for everyone. The server relays nothing, but every browser fetches it from the third party. |
@@ -164,18 +158,6 @@ means the address detected at install. The Settings page can detect both address
 | `enable_audio_captions` | `false` | Live subtitles. See below. |
 | `audio_captions_language` | `browserLanguage` | `browserLanguage`, `de-DE`, `en-US`, `es-ES`, `fr-FR`, `hi-IN`, `it-IT`, `ja-JP`, `pt-BR`, `ru-RU` or `zh-CN`. |
 | `learning_dashboard_max_age_days` | `0` | How long a dashboard stays readable after the meeting. `0` keeps it forever, otherwise 1 to 180 days. Upstream deletes it 2 minutes after the meeting, from a timer a restart loses. The maintenance job applies this value instead. |
-
-### Announcements
-
-`sounds_language` is one of `en-ca-june`, `en-us-allison`, `en-us-callie`, `de-de-daedalus3`,
-`es-ar-mario`, `fr-ca-june`, `fr-fr-sibylle`, `pt-BR-karina`, `ru-RU-elena`, `ru-RU-kirill`,
-`ru-RU-vika`, `sv-se-jakob`, `zh-cn-sinmei` and `zh-hk-sinmei`.
-
-`en-us-callie` comes with the FreeSWITCH image. `de-de-daedalus3` and `fr-fr-sibylle` come with
-this module, see `imageroot/sounds/README.md`. Every other pack is downloaded from
-`files.freeswitch.org` on first use, and kept in the `freeswitch-sounds` volume. Only the English
-pack is complete. What a voice never recorded falls back to English: `es-ar-mario`,
-`sv-se-jakob` and both Chinese voices have no conference prompts, so they announce in English.
 
 ### Live subtitles
 
@@ -224,25 +206,25 @@ signup. A change of smarthost restarts Greenlight only, so no meeting ends.
 
 ```mermaid
 flowchart LR
-    A["Browser<br/>UDP open"] -- "UDP, mediasoup range" --> S["webrtc-sfu"]
+    A["Browser<br/>UDP open"] -- "UDP, LiveKit range" --> S["livekit"]
     B["Browser<br/>UDP blocked"] -- "TCP or UDP 3478" --> E["eturnal<br/>on the node"]
     E -- "UDP relay range" --> S
     C["Browser<br/>only TCP 443 open"] -- "TURNS 443" --> X["extra TURN server<br/>on another host"]
     X --> S
 ```
 
-**Media needs neither.** mediasoup announces the public address of the node, so the browser
-sends straight to the SFU. There is no STUN setting: the built-in TURN server answers STUN when
+**Media needs neither.** LiveKit announces the public address of the node, so the browser
+sends straight to it. There is no STUN setting: the built-in TURN server answers STUN when
 it runs.
 
-**TURN is for blocked UDP.** A client whose firewall blocks outbound UDP cannot reach the SFU.
+**TURN is for blocked UDP.** A client whose firewall blocks outbound UDP cannot reach LiveKit.
 TURN relays its media through a port it can reach.
 
 **The built-in server.** `turn_enabled` runs [eturnal](https://eturnal.net) on the host network,
 on TCP and UDP 3478. BigBlueButton gives each client a STUN entry and two TURN entries, one per
 transport, for the site host name. Audio, video and screen sharing all use that port. eturnal
 relays from an IPv4 address the node owns, so behind NAT `private_address` must be set, or
-turning TURN on is refused. It only relays to the addresses mediasoup announces, so the rest of
+turning TURN on is refused. It only relays to the addresses LiveKit announces, so the rest of
 the LAN stays out of reach. eturnal filters by address, not by port: a participant can reach any
 UDP service on those addresses, as with the coturn setup BigBlueButton documents. Its shared
 secret is generated at install and never leaves the node.
@@ -345,7 +327,7 @@ api-cli run module/bigbluebutton1/get-configuration
 
 It also returns read-only fields:
 
-- `mediasoup_port_range`: the UDP range to forward from the Internet.
+- `livekit_port_range`: the UDP range to forward from the Internet.
 - `certificate_matches_host`: `false` when Traefik serves a certificate for another name.
 - `turn_status`: `disabled`, `running`, `stopped` or `port_in_use`, the last when another
   service holds 3478.
@@ -354,16 +336,16 @@ It also returns read-only fields:
 
 ## Backup, restore, clone and move
 
-The backup holds the recordings volume, the Greenlight database, the raw recorder output, the
-Greenlight uploads, the secrets, and the custom default presentation. It leaves out Redis, the
-per-meeting scratch volumes, the sound pack cache and the two GraphQL databases, which
+The backup holds the recordings volume, the Greenlight database, the shared notes database, the
+raw recorder output, the Greenlight uploads, the secrets, and the custom default presentation.
+It leaves out Redis, the per-meeting scratch volumes and the two GraphQL databases, which
 BigBlueButton builds again at each start.
 
 **A restore loses every meeting in progress, and the recordings still waiting to be processed.**
 The raw media survives, but the job that would process it does not.
 
 A restore, clone or move gets new ports, and lands with Let's Encrypt and TURN off. Point the DNS
-and the router to the new node, forward the new mediasoup range, then turn them on in Settings.
+and the router to the new node, forward the new LiveKit range, then turn them on in Settings.
 The TURN secret is kept. If the node addresses differ from the stored ones, the module announces
 the detected ones and warns: check them in Settings.
 
@@ -378,11 +360,12 @@ api-cli run update-module --data '{"module_url":"ghcr.io/stephdl/bigbluebutton:l
 ```
 
 The update restarts every service, so it ends the meetings in progress. It adds the secrets an
-older instance lacks and computes the port layout again.
+older instance lacks, asks the node for the LiveKit signalling port, computes the port layout
+again, and removes the containers of the services BigBlueButton 4.0 dropped.
 
-Instances created before the built-in TURN server had an 8192-port mediasoup range. The update
-shrinks it to 7168, and the node firewall follows. A router that still forwards the old range
-keeps working, since it is a superset.
+The public UDP range grows to 8192 ports, since LiveKit takes the ports FreeSWITCH used to
+hold. The node firewall follows, but a router that forwards the old range must be updated: the
+new one is wider. Settings shows it.
 
 Bump the BigBlueButton images as a set. Upstream does not support mixing versions, and the
 pinned tags in `build-images.sh` come from one `bigbluebutton/docker` reference.
@@ -395,7 +378,7 @@ remove-module --no-preserve bigbluebutton1
 
 ## Troubleshooting
 
-Participants join but have no audio or video: the mediasoup range is not reachable. Check the
+Participants join but have no audio or video: the LiveKit range is not reachable. Check the
 router forwarding, and `public_address`. From the LAN, set `private_address`.
 
 Participants get a warning page and no microphone: the certificate does not match the host name.
@@ -417,22 +400,22 @@ podman ps
 Secrets are not in the environment. They live in `state/passwords.env`, mode 0600, because the
 module environment is stored in Redis in plain text, where every module of the node can read it.
 
-Reach the FreeSWITCH console:
+Read what LiveKit is doing:
 
 ```sh
-runagent -m bigbluebutton1
-source state/passwords.env
-podman exec freeswitch /opt/freeswitch/bin/fs_cli -H 127.0.0.1 -p "$FSESL_PASSWORD"
+runagent -m bigbluebutton1 podman logs livekit
 ```
 
-Check that the SFU holds UDP ports. Match on the process, not on a port range:
+Check that LiveKit holds its signalling port, and its UDP ports during a meeting. Match on the
+process, not on a port range:
 
 ```sh
-ss -uanp | grep mediasoup
+ss -ltnp | grep livekit
+ss -uanp | grep livekit
 ```
 
-Expect nothing when no meeting runs: the ports are bound per stream and released when it ends.
-With one meeting, two participants and three cameras, the count was 25.
+Expect no UDP socket when no meeting runs: the ports are bound per stream and released when it
+ends.
 
 The maintenance job runs every 30 minutes:
 
