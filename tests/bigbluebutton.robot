@@ -6,7 +6,7 @@ Library    String
 *** Variables ***
 ${CLUSTER_USER}     admin
 ${CLUSTER_PASSWORD}    Nethesis,1234
-# configure-module requires a public address: mediasoup has to announce
+# configure-module requires a public address: LiveKit has to announce
 # something, and the module refuses to configure without it. Any address works
 # for these tests, since nothing here establishes a real WebRTC session.
 ${TEST_PUBLIC_ADDRESS}    192.0.2.10
@@ -15,8 +15,8 @@ ${SCENARIO}               install
 # Restarted by update-module.d/20restart, so each one must come back. The
 # recording units are left out: the suite configures with recording disabled.
 @{UNITS}    bigbluebutton.service    postgres-app.service    redis-app.service
-...    freeswitch.service    etherpad-app.service    bbb-pads-app.service
-...    bbb-web-app.service    apps-akka-app.service    fsesl-akka-app.service
+...    livekit.service    bbb-web-app.service    bbb-shared-notes-server-app.service
+...    apps-akka-app.service
 ...    bbb-graphql-actions-app.service    bbb-graphql-server-app.service
 ...    bbb-graphql-middleware-app.service    bbb-export-annotations-app.service
 ...    nginx-app.service    greenlight-app.service    webrtc-sfu.service
@@ -44,13 +44,12 @@ Check if the port ranges were allocated
     ${output} =    Execute Command    runagent -m ${module_id} env
     Should Contain    ${output}    NGINX_PORT=
     Should Contain    ${output}    REDIS_PORT=
-    Should Contain    ${output}    MEDIASOUP_MIN_PORT=
-    Should Contain    ${output}    MEDIASOUP_MAX_PORT=
-    Should Contain    ${output}    FS_RTP_MIN_PORT=
-    Should Contain    ${output}    FS_RTP_MAX_PORT=
+    Should Contain    ${output}    LIVEKIT_PORT=
+    Should Contain    ${output}    LIVEKIT_MIN_PORT=
+    Should Contain    ${output}    LIVEKIT_MAX_PORT=
 
-Check if the mediasoup range is the expected size
-    Mediasoup range should be    7168
+Check if the LiveKit range is the expected size
+    LiveKit range should be    8192
 
 Check if the secrets file is not world readable
     # These must never reach the environment: agent.set_env writes to Redis in
@@ -60,13 +59,13 @@ Check if the secrets file is not world readable
     Should Be Equal As Strings    ${mode}    600
     ${output} =    Execute Command    runagent -m ${module_id} env
     Should Not Contain    ${output}    SHARED_SECRET=
-    Should Not Contain    ${output}    FSESL_PASSWORD=
+    Should Not Contain    ${output}    LIVEKIT_SECRET=
 
 Check if bigbluebutton can be configured
-    Configure module    en-us-callie    false    browserLanguage
+    Configure module    false    browserLanguage
 
 Check if configure-module refuses a missing public address
-    # Without it mediasoup announces nothing and participants get no media, so
+    # Without it LiveKit announces nothing and participants get no media, so
     # the schema must reject it rather than let the module start half-broken.
     ${rc} =    Execute Command
     ...    api-cli run module/${module_id}/configure-module --data '{"host":"${TEST_HOST}"}'
@@ -80,7 +79,7 @@ Check if get-configuration mirrors what was set
     &{config} =    Evaluate    json.loads('''${output}''')    modules=json
     Should Be Equal As Strings    ${config.host}    ${TEST_HOST}
     Should Be Equal As Strings    ${config.public_address}    ${TEST_PUBLIC_ADDRESS}
-    Dictionary Should Contain Key    ${config}    mediasoup_port_range
+    Dictionary Should Contain Key    ${config}    livekit_port_range
 
 Record the state before the update
     Skip If    '${SCENARIO}' != 'update'    scenario is ${SCENARIO}, nothing to update
@@ -119,7 +118,7 @@ Check if bigbluebutton survives the update
     ...    return_rc=True  return_stdout=False
     Should Be Equal As Integers    ${rc}  0    state/custom lost its content
     # The update keeps the TURN relay range, and leaves TURN itself off.
-    Mediasoup range should be    7168
+    LiveKit range should be    8192
     ${relay} =    Execute Command    runagent -m ${module_id} printenv TURN_RELAY_MIN_PORT
     Should Not Be Empty    ${relay}
     ${turn} =    Execute Command    runagent -m ${module_id} printenv TURN_ENABLED
@@ -133,81 +132,22 @@ Check if the pod and its containers are running
     Should Contain    ${output}    redis-app
     Should Contain    ${output}    bbb-web-app
     Should Contain    ${output}    nginx-app
-    Should Contain    ${output}    etherpad-app
+    Should Contain    ${output}    bbb-shared-notes-server-app
     Should Contain    ${output}    bbb-graphql-server-app
 
 Check if the host network containers are running
-    # These three are deliberately outside the pod: WebRTC media has to bind the
+    # These are deliberately outside the pod: WebRTC media has to bind the
     # node's real addresses.
     ${output} =    Execute Command    runagent -m ${module_id} podman ps --format '{{.Names}}'
-    Should Contain    ${output}    freeswitch
+    Should Contain    ${output}    livekit
     Should Contain    ${output}    webrtc-sfu
 
-Check if FreeSWITCH answers on the event socket
-    ${output} =    Execute Command
-    ...    runagent -m ${module_id} bash -c 'source passwords.env && podman exec freeswitch /opt/freeswitch/bin/fs_cli -H 127.0.0.1 -p "$FSESL_PASSWORD" -x "status"'
-    Should Contain    ${output}    UP
-
-Check if FreeSWITCH is not listening on the SIP dial-in port
-    # The external-dialin profile is removed by the patched entrypoint: on the
-    # host network 5060 would collide with ns8-nethvoice-proxy.
-    # Loopback does not collide: what must not appear is a listener reachable
-    # from the host network, so the loopback addresses are filtered out rather
-    # than the port being banned outright.
-    ${output} =    Execute Command
-    ...    ss -lnuH sport = :5060 | awk '{print $4}' | grep -vE '^(\\[::1\\]|127\\.0\\.0\\.1):' || true
-    Should Be Empty    ${output}
-
-Check if the vendored sound packs are mounted
-    # German and French ship in the module image under imageroot/sounds and are
-    # bind-mounted read-only, so neither needs a download.
-    ${german} =    Execute Command
-    ...    runagent -m ${module_id} podman exec freeswitch sh -c 'ls /opt/freeswitch/share/freeswitch/sounds/de/de/daedalus3/conference/48000 | wc -l'
-    Should Be Equal As Integers    ${german}    30
-    ${french} =    Execute Command
-    ...    runagent -m ${module_id} podman exec freeswitch sh -c 'ls /opt/freeswitch/share/freeswitch/sounds/fr/fr/sibylle/conference/48000 | wc -l'
-    Should Be Equal As Integers    ${french}    11
-
-Check if the vendored packs are readable by the freeswitch user
-    # The daemon drops to that user, so root being able to read them proves nothing.
-    ${rc} =    Execute Command
-    ...    runagent -m ${module_id} podman exec freeswitch su -s /bin/sh freeswitch -c 'test -r /opt/freeswitch/share/freeswitch/sounds/fr/fr/sibylle/conference/48000/conf-alone.wav'
-    ...    return_rc=True  return_stdout=False
-    Should Be Equal As Integers    ${rc}  0
-
-Check if a vendored language needs no download
-    Configure sounds language    fr-fr-sibylle
-    ${prefix} =    Sound prefix
-    Should Contain    ${prefix}    /sounds/fr/fr/sibylle
-    ${output} =    Execute Command
-    ...    journalctl _UID=$(id -u ${module_id}) -t freeswitch --no-pager --since=-5min
-    Should Not Contain    ${output}    installing sound pack
-    # Neither pack carries these three, so the entrypoint borrows the English ones.
-    ${link} =    Execute Command
-    ...    runagent -m ${module_id} podman exec freeswitch readlink /opt/freeswitch/share/freeswitch/sounds/fr/fr/sibylle/digits
-    Should Be Equal As Strings    ${link}    /opt/freeswitch/share/freeswitch/sounds/en/us/callie/digits
-
-Check if a downloaded language survives a restart
-    # zh-hk-sinmei is the smallest pack upstream publishes, 3 MB for the four
-    # rates against 161 MB for French Canadian. It carries no conference prompts,
-    # so this case asserts the cache mechanics only, not that anything is spoken.
-    Configure sounds language    zh-hk-sinmei
-    ${version} =    Execute Command
-    ...    runagent -m ${module_id} podman exec freeswitch cat /var/lib/freeswitch-sounds/.version-zh-hk-sinmei
-    Should Not Be Empty    ${version}
-    ${before} =    Count sound pack installs
-    Execute Command    runagent -m ${module_id} systemctl --user restart freeswitch
-    # A cold FreeSWITCH start needs more than two minutes on a nested guest.
-    Wait Until Keyword Succeeds    300s    5s    FreeSWITCH answers on the event socket
-    ${after} =    Count sound pack installs
-    Should Be Equal As Integers    ${before}    ${after}
-    ${prefix} =    Sound prefix
-    Should Contain    ${prefix}    /var/lib/freeswitch-sounds/zh/hk/sinmei
-
-Check if the English pack is served from the image
-    Configure sounds language    en-us-callie
-    ${prefix} =    Sound prefix
-    Should Contain    ${prefix}    /sounds/en/us/callie
+Check if LiveKit listens on its allocated port
+    # It binds the host namespace itself, so nothing in the pod publishes it and
+    # a missing listener is the first sign the rendered config was refused.
+    ${port} =    Execute Command    runagent -m ${module_id} printenv LIVEKIT_PORT
+    ${output} =    Execute Command    ss -Hlnt "sport = :${port}"
+    Should Not Be Empty    ${output}    nothing listens on LiveKit port ${port}
 
 Check if automatic subtitles reach the client settings
     # A locale missing from audioCaptions.language.available never starts
@@ -231,7 +171,7 @@ Check if disabling automatic subtitles reverts the client settings
 Check if the built-in TURN server can be enabled
     # TURN relays from an address the node owns: the test public address is not one.
     ${lan} =    Execute Command    ip -4 route get 1.1.1.1 | grep -o 'src [0-9.]*' | cut -d' ' -f2
-    Configure module    en-us-callie    false    browserLanguage    true    ${lan}
+    Configure module    false    browserLanguage    true    ${lan}
     Wait Until Keyword Succeeds    120s    5s    Unit should be    eturnal.service    active
     ${output} =    Execute Command    ss -Hlntu 'sport = :3478'
     Should Contain    ${output}    tcp
@@ -256,7 +196,7 @@ Check if the TURN secret stays out of the environment
     Should Be Equal As Strings    ${mode}    600
 
 Check if the built-in TURN server can be disabled
-    Configure module    en-us-callie    false    browserLanguage    false
+    Configure module    false    browserLanguage    false
     Unit should be    eturnal.service    inactive
     ${output} =    Execute Command    firewall-cmd --info-service=${module_id}
     Should Not Contain    ${output}    3478
@@ -368,20 +308,20 @@ Module state
     ...                checksum), the configuration, the allocated ports and
     ...                the digest of the seeded Greenlight admin. The TURN
     ...                additions are left out: the update adds its secrets and
-    ...                shrinks the mediasoup range on purpose.
+    ...                moves to the LiveKit port split on purpose.
     ${secrets} =    Execute Command
     ...    grep -v '^TURN_SECRET=' /home/${module_id}/.config/state/passwords.env | sha256sum
     ${config} =    Execute Command
-    ...    api-cli run module/${module_id}/get-configuration | python3 -c 'import json,sys; c=json.load(sys.stdin); [c.pop(k, None) for k in ("turn_enabled", "turn_status", "stun_server", "mediasoup_port_range")]; print(json.dumps(c, sort_keys=True))'
+    ...    api-cli run module/${module_id}/get-configuration | python3 -c 'import json,sys; c=json.load(sys.stdin); [c.pop(k, None) for k in ("turn_enabled", "turn_status", "stun_server", "mediasoup_port_range", "livekit_port_range")]; print(json.dumps(c, sort_keys=True))'
     ${ports} =    Execute Command
-    ...    runagent -m ${module_id} env | grep -E '^(NGINX|REDIS|MEDIASOUP_MIN|FS_RTP_M..)_PORT=' | sort
+    ...    runagent -m ${module_id} env | grep -E '^(NGINX|REDIS)_PORT=' | sort
     ${admin} =    Greenlight query    SELECT password_digest FROM users WHERE email = 'admin@nethserver.org';
     RETURN    ${secrets}    ${config}    ${ports}    ${admin}
 
-Mediasoup range should be
+LiveKit range should be
     [Arguments]    ${expected}
-    ${min} =    Execute Command    runagent -m ${module_id} printenv MEDIASOUP_MIN_PORT
-    ${max} =    Execute Command    runagent -m ${module_id} printenv MEDIASOUP_MAX_PORT
+    ${min} =    Execute Command    runagent -m ${module_id} printenv LIVEKIT_MIN_PORT
+    ${max} =    Execute Command    runagent -m ${module_id} printenv LIVEKIT_MAX_PORT
     ${size} =    Evaluate    ${max} - ${min} + 1
     Should Be Equal As Integers    ${size}    ${expected}
 
@@ -456,22 +396,18 @@ Login to cluster-admin
     Click    button >> text="Log in"
     Wait For Elements State    css=#main-content    visible    timeout=10s
 
-Configure sounds language
-    [Arguments]    ${language}
-    Configure module    ${language}    false    browserLanguage
-    Wait Until Keyword Succeeds    120s    5s    FreeSWITCH answers on the event socket
-
 Configure audio captions
     [Arguments]    ${captions}    ${language}
-    Configure module    en-us-callie    ${captions}    ${language}
+    Configure module    ${captions}    ${language}
 
 Configure module
-    [Arguments]    ${sounds_language}    ${captions}    ${captions_language}    ${turn}=false    ${private}=${EMPTY}
+    [Arguments]    ${captions}    ${captions_language}    ${turn}=false    ${private}=${EMPTY}
     # The schema requires every field, so a partial payload would be rejected here
-    # even though one setting at a time is under test. stun_server is for the
-    # stable release of the update scenario, which still requires it.
+    # even though one setting at a time is under test. stun_server and the three
+    # sound fields are for the stable release of the update scenario, which still
+    # requires them; the 4.0 schema accepts them and ignores them.
     ${rc} =    Execute Command
-    ...    api-cli run module/${module_id}/configure-module --data '{"host":"${TEST_HOST}","public_address":"${TEST_PUBLIC_ADDRESS}","private_address":"${private}","stun_server":"","turn_enabled":${turn},"turn_ext_server":"","lets_encrypt":false,"enable_recording":false,"recording_max_age_days":0,"enable_learning_dashboard":true,"enable_external_videos":true,"enable_breakout_rooms":true,"show_presentation_on_join":true,"enable_audio_captions":${captions},"audio_captions_language":"${captions_language}","learning_dashboard_max_age_days":7,"sounds_language":"${sounds_language}","disable_sound_muted":false,"disable_sound_alone":false,"welcome_message":"","welcome_footer":""}'
+    ...    api-cli run module/${module_id}/configure-module --data '{"host":"${TEST_HOST}","public_address":"${TEST_PUBLIC_ADDRESS}","private_address":"${private}","stun_server":"","turn_enabled":${turn},"turn_ext_server":"","lets_encrypt":false,"enable_recording":false,"recording_max_age_days":0,"enable_learning_dashboard":true,"enable_external_videos":true,"enable_breakout_rooms":true,"show_presentation_on_join":true,"enable_audio_captions":${captions},"audio_captions_language":"${captions_language}","learning_dashboard_max_age_days":7,"sounds_language":"en-us-callie","disable_sound_muted":false,"disable_sound_alone":false,"welcome_message":"","welcome_footer":""}'
     ...    return_rc=True  return_stdout=False
     Should Be Equal As Integers    ${rc}  0
 
@@ -483,17 +419,4 @@ Client setting is
     ...    runagent -m ${module_id} podman exec apps-akka-app yq e '${expression}' /usr/share/bigbluebutton/html5-client/private/config/settings.yml
     Should Be Equal As Strings    ${output}    ${expected}
 
-FreeSWITCH answers on the event socket
-    ${output} =    Execute Command
-    ...    runagent -m ${module_id} bash -c 'source passwords.env && podman exec freeswitch /opt/freeswitch/bin/fs_cli -H 127.0.0.1 -p "$FSESL_PASSWORD" -x "status"'
-    Should Contain    ${output}    UP
 
-Sound prefix
-    ${output} =    Execute Command
-    ...    runagent -m ${module_id} bash -c 'source passwords.env && podman exec freeswitch /opt/freeswitch/bin/fs_cli -H 127.0.0.1 -p "$FSESL_PASSWORD" -x "global_getvar sound_prefix"'
-    [Return]    ${output}
-
-Count sound pack installs
-    ${output} =    Execute Command
-    ...    journalctl _UID=$(id -u ${module_id}) -t freeswitch --no-pager | grep -c "installing sound pack" || true
-    [Return]    ${output}
