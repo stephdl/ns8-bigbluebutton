@@ -10,33 +10,46 @@
 # unit files are gone from the new image, but systemd still has them enabled and
 # their containers still running, so stop them here.
 #
-# Idempotent on purpose: update-module.d does not stop on a failing script, so a
-# second update must not trip over what the first one already removed.
+# Nothing in here may abort the script. Every step is cleanup of something the
+# new release no longer uses, and run-scriptdir only warns on a failure, so an
+# early exit silently skips the steps below without stopping the update. Hence
+# the explicit tolerance on each command rather than set -e.
+#
+# Idempotent on purpose: update-module.d has no applied-once marker, so every
+# step runs again on every update and must tolerate having already run.
 #
 # The volumes mediasoup, freeswitch-meetings and freeswitch-sounds are left in
 # place. They hold scratch and a sound cache, nothing worth keeping, but removing
 # a volume is not reversible and that is the administrator's call.
 #
 
-set -e
 exec 1>&2
 
+SD_WARNING='<4>'
+
 DEAD_UNITS="freeswitch.service etherpad-app.service bbb-pads-app.service fsesl-akka-app.service"
+DEAD_CONTAINERS="freeswitch etherpad-app bbb-pads-app fsesl-akka-app"
 
 # One stop for all four, not one per unit. Their files are already gone from the
 # new image, so systemd has no ExecStop left to run and falls back to SIGTERM,
 # which conmon ignores: each unit then burns its full 90s TimeoutStopSec before
 # the SIGKILL. Serially that measured 361s of a 526s update. In parallel the
 # whole step is bounded by one timeout instead of four.
-systemctl --user stop ${DEAD_UNITS} 2>/dev/null || true
-systemctl --user disable ${DEAD_UNITS} 2>/dev/null || true
-systemctl --user daemon-reload
+systemctl --user stop ${DEAD_UNITS} 2>/dev/null
+systemctl --user disable ${DEAD_UNITS} 2>/dev/null
 
 # Without this the four keep showing up in --state=failed long after their unit
 # files are gone, and the next administrator reads that as a broken update.
-systemctl --user reset-failed ${DEAD_UNITS} 2>/dev/null || true
+systemctl --user reset-failed ${DEAD_UNITS} 2>/dev/null
+systemctl --user daemon-reload
 
-podman rm --ignore -f freeswitch etherpad-app bbb-pads-app fsesl-akka-app
+# --ignore covers a container that is gone, not one podman cannot stop. systemd
+# SIGKILLs conmon when the stop above times out, and podman then refuses with
+# "conmon exited prematurely". A container left registered costs nothing, and
+# podman clears it on its next run.
+if ! podman rm --ignore -f ${DEAD_CONTAINERS} >/dev/null; then
+    echo "${SD_WARNING}could not remove every dead container, podman will clear them later"
+fi
 
 # Etherpad kept every pad in Redis, not in a volume, so the pads of past meetings
 # survive the update with no reader left: 4.0 stores shared notes in Postgres.
@@ -52,7 +65,7 @@ for pattern in 'pad:*' 'pad2readonly:*' 'readonly2pad:*' 'globalAuthor:*' \
                'group2sessions:*' 'ueberDB:*'; do
     podman exec redis-app sh -c \
         "redis-cli --scan --pattern '${pattern}' | xargs -r -n 100 redis-cli DEL" \
-        >/dev/null 2>&1 || true
+        >/dev/null 2>&1
 done
 
 # Settings of services that no longer exist. The sound announcements belonged to
@@ -72,3 +85,5 @@ for name in (
 ):
     agent.unset_env(name)
 PYEOF
+
+exit 0
