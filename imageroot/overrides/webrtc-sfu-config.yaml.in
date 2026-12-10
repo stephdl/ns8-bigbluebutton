@@ -32,7 +32,9 @@ livekit:
   host: http://127.0.0.1:@@LIVEKIT_PORT@@
   bbbDomain: @@TRAEFIK_HOST@@
   key: bbb
-  secret: @@LIVEKIT_SECRET@@
+  # The secret is not here: this file is world readable, and the image maps
+  # livekit.secret to the LIVEKIT_SECRET variable the unit passes from
+  # passwords.env, which takes precedence over the config file anyway.
   tokenTTL: 14400
   rtcAgent:
     enabled: true
