@@ -18,9 +18,10 @@
 # Idempotent on purpose: update-module.d has no applied-once marker, so every
 # step runs again on every update and must tolerate having already run.
 #
-# The volumes mediasoup, freeswitch-meetings and freeswitch-sounds are left in
-# place. They hold scratch and a sound cache, nothing worth keeping, but removing
-# a volume is not reversible and that is the administrator's call.
+# The volumes mediasoup and freeswitch-sounds are left in place: nothing reads
+# them any more, but removing a volume is not reversible and that is the
+# administrator's call. freeswitch-meetings keeps its name and is NOT orphaned,
+# bbb-web, apps-akka and recordings still mount it as per-meeting scratch.
 #
 
 exec 1>&2

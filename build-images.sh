@@ -79,7 +79,7 @@ buildah add "${container}" ui/dist /ui
 # for Traefik, and Redis for the host-network containers -- plus the LiveKit
 # signalling port, which LiveKit binds itself in the host namespace.
 #
-# A module installed before 4.0 only holds two: update-module.d/10port-layout
+# A module installed before 4.0 only holds two: update-module.d/08livekit-port
 # asks the node for one more rather than moving the first two, which Traefik and
 # the host-network units already point at.
 #
