@@ -68,12 +68,17 @@ except (OSError, ValueError):
     manifest = {}
 
 
-def render(name, data):
+def render(name, data, mode=0o644):
     """Write state/overrides/<name>, warning when it drops a hand-made edit.
 
     The rewrite is unconditional, which keeps the tree self-healing, but an
     administrator patching an entrypoint to work around something otherwise
     loses it at the next start with no clue why.
+
+    mode is applied before any content is written. A chmod afterwards would leave
+    the file world readable in between, and skip it entirely if a later step
+    raised. fchmod on top of the open mode, because open only applies its mode to
+    a file it creates, and this one is rewritten on every start.
     """
     dst = os.path.join(dst_dir, name)
     try:
@@ -83,7 +88,9 @@ def render(name, data):
         current = None
     if current and manifest.get(name, current) != current:
         print(agent.SD_WARNING + f"overwriting locally modified {name}", file=sys.stderr)
-    with open(dst, "wb") as fp:
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    os.fchmod(fd, mode)
+    with os.fdopen(fd, "wb") as fp:
         fp.write(data)
     manifest[name] = hashlib.sha256(data).hexdigest()
 
@@ -122,6 +129,8 @@ pw = agent.read_envfile(os.path.join(state_dir, "passwords.env"))
 # plainly: without it the placeholder assert below would only report "@" twice.
 agent.assert_exp("LIVEKIT_PORT" in env,
                  "LIVEKIT_PORT is not set, the LiveKit signalling port was never allocated")
+agent.assert_exp("LIVEKIT_SECRET" in pw,
+                 "LIVEKIT_SECRET is not in passwords.env, generate-secrets never ran")
 
 
 def relay_address():
@@ -158,11 +167,8 @@ for name in ("webrtc-sfu-config.yaml", "nginx.conf", "eturnal.yml", "livekit.yam
     for key, value in placeholders.items():
         content = content.replace(key, str(value))
     agent.assert_exp("@@" not in content, f"unsubstituted placeholder in {name}")
-    render(name, content.encode())
-
-# Holds the LiveKit API key, and podman mounts it into a container that runs as
-# a different user, so group and other get nothing.
-os.chmod(os.path.join(dst_dir, "livekit.yaml"), 0o600)
+    # livekit.yaml holds the LiveKit API key, so group and other get nothing.
+    render(name, content.encode(), 0o600 if name == "livekit.yaml" else 0o644)
 
 with open(manifest_path, "w") as fp:
     json.dump(manifest, fp, indent=1, sort_keys=True)
