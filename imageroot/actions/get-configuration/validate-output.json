@@ -21,15 +21,12 @@
             "enable_audio_captions": false,
             "audio_captions_language": "browserLanguage",
             "learning_dashboard_max_age_days": 7,
-            "sounds_language": "en-us-callie",
-            "disable_sound_muted": false,
-            "disable_sound_alone": false,
             "welcome_message": "",
             "welcome_footer": "",
-            "mediasoup_port_range": "20000-28191",
             "recording_max_age_days": 7,
             "certificate_matches_host": true,
-            "default_admin_password_in_use": false
+            "default_admin_password_in_use": false,
+            "livekit_port_range": "20000-28191"
         }
     ],
     "type": "object",
@@ -50,12 +47,9 @@
         "enable_audio_captions",
         "audio_captions_language",
         "learning_dashboard_max_age_days",
-        "sounds_language",
-        "disable_sound_muted",
-        "disable_sound_alone",
         "welcome_message",
         "welcome_footer",
-        "mediasoup_port_range",
+        "livekit_port_range",
         "recording_max_age_days",
         "certificate_matches_host",
         "default_admin_password_in_use"
@@ -74,7 +68,7 @@
         "public_address": {
             "type": "string",
             "title": "Public IP address",
-            "description": "Address announced by mediasoup to WebRTC clients"
+            "description": "Address announced by LiveKit to WebRTC clients"
         },
         "private_address": {
             "type": "string",
@@ -139,18 +133,6 @@
             "type": "boolean",
             "title": "Enable learning dashboard"
         },
-        "sounds_language": {
-            "type": "string",
-            "title": "Sound announcements language"
-        },
-        "disable_sound_muted": {
-            "type": "boolean",
-            "title": "Disable muted announcement"
-        },
-        "disable_sound_alone": {
-            "type": "boolean",
-            "title": "Disable alone announcement"
-        },
         "welcome_message": {
             "type": "string",
             "title": "Welcome message"
@@ -158,11 +140,6 @@
         "welcome_footer": {
             "type": "string",
             "title": "Welcome footer"
-        },
-        "mediasoup_port_range": {
-            "type": "string",
-            "title": "Public UDP port range",
-            "description": "Read-only. The mediasoup RTC range allocated by the node, which must be reachable from the internet."
         },
         "recording_max_age_days": {
             "type": "integer",
@@ -178,6 +155,11 @@
             "type": "boolean",
             "title": "Default administrator password still in use",
             "description": "Read-only. True while admin@admin.com still has the password Greenlight publishes in its source."
+        },
+        "livekit_port_range": {
+            "type": "string",
+            "title": "Public UDP port range",
+            "description": "Read-only. The LiveKit RTC range allocated by the node, which must be reachable from the internet."
         }
     }
 }

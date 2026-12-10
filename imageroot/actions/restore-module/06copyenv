@@ -24,7 +24,6 @@ for evar in [
         "PUBLIC_IP",
         "PRIVATE_IP",
         "BEHIND_NAT",
-        "MS_WEBRTC_LISTEN_IPS",
         "TURN_EXT_SERVER",
         "ENABLE_RECORDING",
         "RECORDING_MAX_AGE_DAYS",
@@ -35,9 +34,6 @@ for evar in [
         "ENABLE_AUDIO_CAPTIONS",
         "AUDIO_CAPTIONS_LANGUAGE",
         "LEARNING_DASHBOARD_MAX_AGE_DAYS",
-        "SOUNDS_LANGUAGE",
-        "DISABLE_SOUND_MUTED",
-        "DISABLE_SOUND_ALONE",
         "WELCOME_MESSAGE",
         "WELCOME_FOOTER",
     ]:

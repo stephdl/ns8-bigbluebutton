@@ -196,7 +196,7 @@
             />
             <!-- The module opens this node's firewall, but not a router in front. -->
             <NsInlineNotification
-              v-if="mediasoupPortRange"
+              v-if="livekitPortRange"
               kind="info"
               :title="$t('settings.edge_ports_title')"
               :showCloseButton="false"
@@ -211,7 +211,7 @@
                   <li>
                     {{
                       $t("settings.edge_ports_media", {
-                        range: mediasoupPortRange,
+                        range: livekitPortRange,
                       })
                     }}
                   </li>
@@ -403,52 +403,6 @@
                     </NsComboBox>
                   </template>
 
-                  <h4 class="mg-bottom">{{ $t("settings.media") }}</h4>
-                  <NsComboBox
-                    v-model="soundsLanguage"
-                    :options="soundsLanguageOptions"
-                    :label="$t('settings.sounds_language')"
-                    :title="$t('settings.sounds_language')"
-                    :helper-text="$t('settings.sounds_language_helper')"
-                    :disabled="stillLoading"
-                    :acceptUserInput="false"
-                    tooltipAlignment="start"
-                    tooltipDirection="right"
-                    class="mg-bottom"
-                    ref="sounds_language"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.sounds_language_tooltip") }}
-                    </template>
-                  </NsComboBox>
-                  <NsToggle
-                    value="announceMute"
-                    :label="$t('settings.announce_mute')"
-                    v-model="isMuteAnnounced"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
-                  <NsToggle
-                    value="announceAlone"
-                    :label="$t('settings.announce_alone')"
-                    v-model="isAloneAnnounced"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
                   <h4 class="mg-bottom">{{ $t("settings.welcome") }}</h4>
                   <NsTextInput
                     :label="$t('settings.welcome_message')"
@@ -577,25 +531,6 @@ import {
 const IPV4 =
   /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
-// Keep in sync with the sounds_language enum in configure-module/validate-input.json:
-// a code listed only here is rejected by the backend on save.
-const SOUNDS_LANGUAGES = [
-  "en-ca-june",
-  "en-us-allison",
-  "en-us-callie",
-  "de-de-daedalus3",
-  "es-ar-mario",
-  "fr-ca-june",
-  "fr-fr-sibylle",
-  "pt-BR-karina",
-  "ru-RU-elena",
-  "ru-RU-kirill",
-  "ru-RU-vika",
-  "sv-se-jakob",
-  "zh-cn-sinmei",
-  "zh-hk-sinmei",
-];
-
 // Keep in sync with the audio_captions_language enum in
 // configure-module/validate-input.json. browserLanguage comes first: it is the
 // default, and it is the only entry that is not a locale.
@@ -639,7 +574,7 @@ export default {
       isLetsEncryptCurrentlyEnabled: false,
       publicAddress: "",
       privateAddress: "",
-      mediasoupPortRange: "",
+      livekitPortRange: "",
       certificateMatchesHost: true,
       defaultAdminPasswordInUse: false,
       turnExtServer: "",
@@ -660,9 +595,6 @@ export default {
       retentionSliderValue: "7",
       recordingMaxAgeDays: 0,
       recordingSliderValue: "7",
-      soundsLanguage: "en-us-callie",
-      isMuteAnnounced: true,
-      isAloneAnnounced: true,
       welcomeMessage: "",
       welcomeFooter: "",
       loading: {
@@ -696,13 +628,6 @@ export default {
         this.loading.getStatus ||
         this.loading.detectAddresses
       );
-    },
-    soundsLanguageOptions() {
-      return SOUNDS_LANGUAGES.map((code) => ({
-        name: code,
-        label: code,
-        value: code,
-      }));
     },
     audioCaptionsLanguageOptions() {
       return AUDIO_CAPTIONS_LANGUAGES.map((code) => ({
@@ -911,7 +836,7 @@ export default {
       this.isLetsEncryptCurrentlyEnabled = config.lets_encrypt;
       this.publicAddress = config.public_address;
       this.privateAddress = config.private_address;
-      this.mediasoupPortRange = config.mediasoup_port_range;
+      this.livekitPortRange = config.livekit_port_range;
       this.certificateMatchesHost = config.certificate_matches_host;
       this.defaultAdminPasswordInUse = config.default_admin_password_in_use;
       this.isTurnEnabled = config.turn_enabled;
@@ -935,11 +860,6 @@ export default {
       this.recordingMaxAgeDays = config.recording_max_age_days;
       // 0 is the unlimited radio, so the slider keeps the last limited value.
       this.recordingSliderValue = String(config.recording_max_age_days || 7);
-      this.soundsLanguage = config.sounds_language;
-      // The action keeps upstream's DISABLE_SOUND_* sense; the toggles read the
-      // other way round, so a positive label needs no double negative.
-      this.isMuteAnnounced = !config.disable_sound_muted;
-      this.isAloneAnnounced = !config.disable_sound_alone;
       this.welcomeMessage = config.welcome_message;
       this.welcomeFooter = config.welcome_footer;
 
@@ -947,7 +867,7 @@ export default {
       this.focusElement("host");
     },
     // Brackets make the URL parser an IPv6 parser; a zone index is rejected, which
-    // is what mediasoup wants.
+    // is what LiveKit wants.
     isIpAddress(value) {
       if (IPV4.test(value)) {
         return true;
@@ -988,7 +908,7 @@ export default {
       if (!this.host) {
         fail("host", "common.required");
       }
-      // Without it mediasoup announces nothing and no client finds a candidate.
+      // Without it LiveKit announces nothing and no client finds a candidate.
       if (!this.publicAddress) {
         fail("public_address", "common.required");
       } else if (!this.isIpAddress(this.publicAddress)) {
@@ -1066,9 +986,6 @@ export default {
             audio_captions_language: this.audioCaptionsLanguageStored,
             learning_dashboard_max_age_days: this.learningDashboardMaxAgeDays,
             recording_max_age_days: this.recordingMaxAgeDays,
-            sounds_language: this.soundsLanguage,
-            disable_sound_muted: !this.isMuteAnnounced,
-            disable_sound_alone: !this.isAloneAnnounced,
             welcome_message: this.welcomeMessage,
             welcome_footer: this.welcomeFooter,
           },

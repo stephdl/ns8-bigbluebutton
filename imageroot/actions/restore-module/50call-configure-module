@@ -7,7 +7,7 @@
 
 #
 # Re-run configure-module to rebuild what is derived from the environment: the
-# override files, the Traefik route and the mediasoup announced address.
+# override files, the Traefik route and the LiveKit announced address.
 #
 # lets_encrypt is left out on purpose: the new node rarely has DNS pointing at it
 # yet, and a failed certificate request would fail the whole restore.
@@ -22,7 +22,7 @@ import agent
 
 def on_this_node(label, inherited, detected):
     """Prefer what create-module probed here: a mismatch means another node, and
-    the inherited address would make mediasoup announce an unreachable one.
+    the inherited address would make LiveKit announce an unreachable one.
 
     Normal on a clone, which lands elsewhere by definition.
     """
@@ -56,9 +56,6 @@ config = {
     "enable_audio_captions": os.environ.get("ENABLE_AUDIO_CAPTIONS", "false") == "true",
     "audio_captions_language": os.environ.get("AUDIO_CAPTIONS_LANGUAGE", "browserLanguage"),
     "learning_dashboard_max_age_days": int(os.environ.get("LEARNING_DASHBOARD_MAX_AGE_DAYS", "1")),
-    "sounds_language": os.environ.get("SOUNDS_LANGUAGE", "en-us-callie"),
-    "disable_sound_muted": os.environ.get("DISABLE_SOUND_MUTED", "false") == "true",
-    "disable_sound_alone": os.environ.get("DISABLE_SOUND_ALONE", "false") == "true",
     "welcome_message": os.environ.get("WELCOME_MESSAGE", ""),
     "welcome_footer": os.environ.get("WELCOME_FOOTER", ""),
 }

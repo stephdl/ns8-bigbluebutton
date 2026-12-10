@@ -19,9 +19,6 @@
             "enable_audio_captions": false,
             "audio_captions_language": "browserLanguage",
             "learning_dashboard_max_age_days": 7,
-            "sounds_language": "en-us-callie",
-            "disable_sound_muted": false,
-            "disable_sound_alone": false,
             "welcome_message": "",
             "welcome_footer": "",
             "recording_max_age_days": 7
@@ -41,9 +38,6 @@
         "enable_audio_captions",
         "audio_captions_language",
         "learning_dashboard_max_age_days",
-        "sounds_language",
-        "disable_sound_muted",
-        "disable_sound_alone",
         "welcome_message",
         "welcome_footer",
         "recording_max_age_days"
@@ -93,7 +87,7 @@
                 }
             ],
             "title": "Public IP address",
-            "description": "The address WebRTC clients use to reach this node. It is announced by mediasoup, not bound locally, so a NAT address is correct here. Detected at install time; override when a port-forward uses a different address."
+            "description": "The address WebRTC clients use to reach this node. It is announced by LiveKit, not bound locally, so a NAT address is correct here. Detected at install time; override when a port-forward uses a different address."
         },
         "private_address": {
             "type": "string",
@@ -111,7 +105,7 @@
                 }
             ],
             "title": "LAN IP address",
-            "description": "Optional. When set, mediasoup also advertises this address so clients on the local network connect directly instead of relying on NAT reflection."
+            "description": "Optional. When set, LiveKit also advertises this address so clients on the local network connect directly instead of relying on NAT reflection."
         },
         "turn_enabled": {
             "type": "boolean",
@@ -183,37 +177,6 @@
             "type": "boolean",
             "title": "Enable learning dashboard",
             "description": "Let moderators open the learning analytics dashboard, which reports each participant's connection time, talking time, chat messages, raised emojis and poll answers. Access is by shared link rather than by role, so disable it where that activity data must not leave the moderators."
-        },
-        "sounds_language": {
-            "type": "string",
-            "title": "Sound announcements language",
-            "$comment": "Keep in sync with SOUNDS_LANGUAGES in ui/src/views/Settings.vue: a code listed only there is rejected on save, one listed only here is never offered.",
-            "enum": [
-                "en-ca-june",
-                "en-us-allison",
-                "en-us-callie",
-                "de-de-daedalus3",
-                "es-ar-mario",
-                "fr-ca-june",
-                "fr-fr-sibylle",
-                "pt-BR-karina",
-                "ru-RU-elena",
-                "ru-RU-kirill",
-                "ru-RU-vika",
-                "sv-se-jakob",
-                "zh-cn-sinmei",
-                "zh-hk-sinmei"
-            ]
-        },
-        "disable_sound_muted": {
-            "type": "boolean",
-            "title": "Disable muted announcement",
-            "description": "Suppress the \"You are now (un-)muted\" announcement"
-        },
-        "disable_sound_alone": {
-            "type": "boolean",
-            "title": "Disable alone announcement",
-            "description": "Suppress the \"You are the only person in this conference\" announcement"
         },
         "welcome_message": {
             "type": "string",
