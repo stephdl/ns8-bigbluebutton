@@ -19,5 +19,14 @@ exec 1>&2 # Redirect any output to the journal (stderr)
 echo "Dumping greenlight"
 podman exec postgres-app pg_dump -U postgres --format=c greenlight > greenlight.pg_dump
 
-echo "Dumping blocknote_app"
-podman exec postgres-app pg_dump -U postgres --format=c blocknote_app > blocknote.pg_dump
+# bbb-shared-notes-server creates blocknote_app on its first start, so it is
+# missing until that container has run once. Without this guard set -e would kill
+# the backup, Greenlight dump included, and leave a 0-byte file behind that the
+# restore would later feed to pg_restore.
+if podman exec postgres-app psql -U postgres -tAc \
+        "SELECT 1 FROM pg_database WHERE datname='blocknote_app'" | grep -q 1; then
+    echo "Dumping blocknote_app"
+    podman exec postgres-app pg_dump -U postgres --format=c blocknote_app > blocknote.pg_dump
+else
+    echo "blocknote_app does not exist yet, skipping the shared notes dump"
+fi

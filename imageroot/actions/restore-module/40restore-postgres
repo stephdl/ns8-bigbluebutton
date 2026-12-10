@@ -50,9 +50,14 @@ pg_restore --no-owner --no-privileges --file=- /dumps/greenlight.pg_dump \
     | sed "s/set_config('search_path', '', false)/set_config('search_path', 'public', false)/" \
     | psql -v ON_ERROR_STOP=1 -U postgres -q -d greenlight >/dev/null
 
-if [ -f /dumps/blocknote.pg_dump ]; then
+# -s, not -f: a backup interrupted mid-dump leaves an empty file, and pg_restore
+# would fail on it under set -e.
+if [ -s /dumps/blocknote.pg_dump ]; then
     echo "Restoring blocknote_app"
     psql -v ON_ERROR_STOP=1 -U postgres -q -d postgres >/dev/null <<'SQL'
+-- Same literal as upstream mod/bbb-shared-notes-server/entrypoint.sh, which
+-- creates this role with app_pass=blocknote_app. If upstream ever changes it the
+-- restore still succeeds and the notes server then cannot log in.
 CREATE ROLE blocknote_app WITH LOGIN PASSWORD 'blocknote_app';
 CREATE DATABASE blocknote_app OWNER blocknote_app;
 SQL
