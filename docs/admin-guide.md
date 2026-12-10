@@ -230,6 +230,14 @@ the LAN stays out of reach. eturnal filters by address, not by port: a participa
 UDP service on those addresses, as with the coturn setup BigBlueButton documents. Its shared
 secret is generated at install and never leaves the node.
 
+The relay itself takes the **last 1024 UDP ports** of the module's allocation, after the 8192
+LiveKit holds. They are bound on the host and deliberately left out of the firewall: a client
+only ever talks to 3478, and the relay reaches LiveKit without leaving the node. Do not forward
+them on a router.
+
+A client that cannot send UDP at all has no other way in. LiveKit is configured with no ICE-TCP
+port and no TCP fallback, so TURN, built-in or external, is the single path for those networks.
+
 The port is fixed, outside the NS8 allocator. Turning the server on fails if another service
 owns it. If one takes it later, the Status page shows it and the other settings still save. A
 restore, clone or move always lands with TURN off, like Let's Encrypt: the router must first
@@ -382,6 +390,16 @@ remove-module --no-preserve bigbluebutton1
 Participants join but have no audio or video: the LiveKit range is not reachable. Check the
 router forwarding, and `public_address`. From the LAN, set `private_address`.
 
+Still no media, and the announced address sits on a tunnel: LiveKit is told to ignore `wg0`,
+`docker0`, `podman0` and `cni-podman0`. `wg0` carries the cluster mesh, which no participant can
+reach, and offering it only made every remote client wait for that candidate to time out. A node
+whose media address lives on one of those interfaces announces nothing. A VPN interface is
+deliberately not in that list, so a remote worker reaching the node through one still gets media.
+
+Shared notes do not open: `journalctl --user -u bbb-shared-notes-server-app`. The container
+recreates the `blocknote_app` role and database at every start, so a Postgres that is not ready
+yet is the usual cause, and the unit simply needs restarting once the database is up.
+
 Participants get a warning page and no microphone: the certificate does not match the host name.
 Settings shows it.
 
@@ -418,9 +436,24 @@ ss -uanp | grep livekit
 Expect no UDP socket when no meeting runs: the ports are bound per stream and released when it
 ends.
 
-The maintenance job runs every 30 minutes:
+The maintenance job runs 15 minutes after boot, then every 30 minutes. The timer is
+`Persistent=true`, so a run missed while the node was down fires at the next boot:
 
 ```sh
 systemctl --user status bigbluebutton-periodic.timer
 journalctl --user -u bigbluebutton-periodic.service
 ```
+
+It does four things, with no `set -e`, so one failure does not stop the rest.
+
+It checks an administrator account still exists, and recreates the bootstrap one if not.
+
+It deletes presentation upload directories older than **5 days**. That number is hardcoded in
+`bin/bigbluebutton-periodic`, it is not a setting, and no page exposes it. Presentations
+uploaded to a room are gone after five days whatever you configure.
+
+It deletes learning dashboards past `learning_dashboard_max_age_days`.
+
+It deletes recordings past `recording_max_age_days`, published and raw alike. The Greenlight row
+goes first; if that fails the files are left, so a recording never disappears from disk while
+still listed in the interface.

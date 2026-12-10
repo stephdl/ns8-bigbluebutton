@@ -101,7 +101,23 @@ restarts.
 
 Secrets live in `state/passwords.env`, mode 0600, never in the environment: the environment is
 stored in Redis in plain text, where every module of the node can read it. `generate-secrets`
-creates them at install. The update and the restore add the ones an older instance lacks.
+creates seven of them at install: `SHARED_SECRET`, `POSTGRES_PASSWORD`,
+`HASURA_GRAPHQL_ADMIN_SECRET`, `RAILS_SECRET`, `TURN_SECRET`, and since 4.0 `LIVEKIT_SECRET` and
+`PAGE_TOKEN_SECRET`. The update and the restore add the ones an older instance lacks, and the
+update deletes the three 3.x left behind. `TURN_EXT_SECRET` is the exception: it comes from the
+Settings form, not from the generator.
+
+A secret in a podman argument would show up in `ps` and in `systemctl show`, so `render-overrides`
+writes four more files instead, each 0600 and none of them backed up since they are rendered
+again at every configure: `state/eturnal.env`, `state/overrides/greenlight.env`,
+`state/overrides/bbb-webrtc-recorder.env` and `state/overrides/livekit.yaml`.
+
+`render-overrides` also issues the internal certificate. Several containers call the site by its
+public name and validate what answers, so the pod serves a self-signed certificate for
+`TRAEFIK_HOST` on its own 443. It is reissued only when the host name stops matching, which is
+why a rename takes a restart to settle. Traefik cannot supply it: `upload-certificate` refuses a
+self-signed one unless the whole node switches to selfsign verification, which is not this
+module's call.
 
 Greenlight gets its SMTP settings from `bin/discover-smarthost`, at each start of
 `greenlight-app`. The `smarthost-changed` event restarts Greenlight only.
@@ -159,8 +175,8 @@ detected addresses of the new node differ from the stored ones, it announces the
 | `05secrets` | adds the secrets an older instance lacks, and drops the obsolete ones |
 | `08livekit-port` | asks the node for the third TCP port, for instances installed before LiveKit |
 | `10port-layout` | computes the port layout again, for instances without a relay range |
-| `15cleanup` | stops and removes the containers of the services BigBlueButton 4.0 dropped, and clears their environment variables |
-| `20restart` | restarts the pod and every container, since systemd does not cascade a restart |
+| `15cleanup` | stops, disables and clears the failed state of the units BigBlueButton 4.0 dropped, removes their containers, deletes their environment variables, and drops the orphaned Etherpad keys from Redis. It leaves the `mediasoup` and `freeswitch-sounds` volumes for the administrator |
+| `20restart` | try-restarts every unit, since systemd does not cascade a restart, and additionally enables and starts `livekit` and `bbb-shared-notes-server-app`, which are new in 4.0 and would otherwise be skipped |
 
 ## Differences from upstream
 

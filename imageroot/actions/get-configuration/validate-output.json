@@ -154,7 +154,7 @@
         "default_admin_password_in_use": {
             "type": "boolean",
             "title": "Default administrator password still in use",
-            "description": "Read-only. True while admin@admin.com still has the password Greenlight publishes in its source."
+            "description": "True while the bootstrap account admin@nethserver.org still has the password this module ships, which anyone can read in its documentation."
         },
         "livekit_port_range": {
             "type": "string",

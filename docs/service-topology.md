@@ -112,8 +112,10 @@ containers stay on the event bus.
 ## Outside the pod
 
 These four run with `--network=host` and are `Wants=` rather than `BindsTo=`
-the pod unit. Only eturnal is conditional: `configure-module` enables it when
-the built-in TURN server is on, and disables it when it is off.
+the pod unit. Two of them are conditional, and `configure-module` disables what
+is off rather than leaving it running: `eturnal` follows the built-in TURN
+server, `bbb-webrtc-recorder` follows recording, together with `recordings-app`
+inside the pod.
 
 | Unit | Why it is outside |
 |---|---|

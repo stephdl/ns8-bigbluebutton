@@ -44,7 +44,8 @@ not supported upstream.
 Added: `bbb-docker-livekit:v1.13.11` and `bbb-shared-notes-server:v4.0.3`.
 Removed: `bbb-docker-freeswitch`, `bbb-docker-fsesl-akka`, `bbb-docker-etherpad`,
 `bbb-docker-pads`. Everything else moves to `v4.0.3`, except the SFU and the
-recorder, which carry their own version numbers.
+recorder, which carry their own version numbers, and nginx, whose tag carries its
+own nginx version alongside the BigBlueButton one.
 
 Greenlight, postgres, redis and eturnal do not move.
 
@@ -69,6 +70,13 @@ inside the pod.
 `webrtc-sfu.service` stays, with `MEDIA_SERVER_ADAPTERS` set to an empty list.
 That turns the mediasoup and FreeSWITCH adapters off. It signals to LiveKit over
 loopback and still terminates the recorder leg.
+
+It also keeps `seccomp=unconfined`, the widest trust boundary in the stack. That
+flag was there for mediasoup's io_uring, and mediasoup is gone, so it is probably
+removable now. This migration does not remove it: nothing proves the SFU still
+starts and records without it, and a media stack that fails only under load is a
+poor thing to discover in production. Closing it deserves its own change and its
+own test.
 
 ## Ports
 
@@ -99,13 +107,32 @@ mediasoup took two listen addresses, one bound and one announced, from
 That spares internal clients the NAT reflection many routers do not do.
 `rtc.use_external_ip` stays false, or `node_ip` has no effect.
 
-`MS_WEBRTC_LISTEN_IPS` is removed from the environment on update.
+`MS_WEBRTC_LISTEN_IPS` is removed from the environment on update, along with
+`FS_RTP_MIN_PORT`, `FS_RTP_MAX_PORT`, `MEDIASOUP_MIN_PORT` and
+`MEDIASOUP_MAX_PORT`. `STUN_SERVER` goes too, unset by `configure-module` itself
+rather than by the cleanup hook.
+
+LiveKit is also told which interfaces to ignore: `wg0`, `docker0`, `podman0` and
+`cni-podman0`. `wg0` is the NethServer cluster mesh, which no participant can
+reach, and leaving it in made every remote client wait for that candidate to time
+out. A VPN interface is deliberately not excluded, since a remote worker reaches
+the node through one.
 
 ## TURN
 
-Unchanged. eturnal still runs, and bbb-web still hands the client its ICE servers
-through `turn-stun-servers.xml`, rendered from `TURN_ENABLED`. LiveKit takes no
-TURN configuration of its own.
+eturnal still runs, and bbb-web still hands the client its ICE servers through
+`turn-stun-servers.xml`, rendered from `TURN_ENABLED`. LiveKit takes no TURN
+configuration of its own.
+
+The relay sub-range moves, though. It is still the last 1024 UDP ports of the
+allocation, but it now sits after LiveKit's 8192 rather than after mediasoup's
+7168, so on an updated install `TURN_RELAY_MIN_PORT` and `TURN_RELAY_MAX_PORT`
+shift by 1024 and `eturnal.yml` is rendered again. Still bound on the host, still
+not opened in the firewall.
+
+TURN also matters more than it did. LiveKit is configured with `tcp_port: 0` and
+`allow_tcp_fallback: false`, so a client that cannot send UDP has no ICE-TCP path
+to fall back on: the TURN server, built in or external, is the only way in.
 
 ## Settings
 
@@ -122,8 +149,8 @@ refreshed them.
 
 ## Secrets
 
-`LIVEKIT_SECRET` is the LiveKit API key, shared by livekit, webrtc-sfu and the
-recorder. `PAGE_TOKEN_SECRET` is new in 4.0 and signs bbb-web's page tokens.
+`LIVEKIT_SECRET` is the secret of the LiveKit API key, which is named `bbb`,
+shared by livekit, webrtc-sfu and the recorder. `PAGE_TOKEN_SECRET` is new in 4.0 and signs bbb-web's page tokens.
 Both are added to an existing install by `update-module.d/05secrets`, which runs
 `generate-secrets`.
 
@@ -145,10 +172,13 @@ skipped.
 
 ## What an update leaves behind
 
-The volumes `mediasoup`, `freeswitch-meetings` and `freeswitch-sounds` stay on
-disk. They hold scratch and a sound cache, nothing worth keeping, but removing a
-volume cannot be undone and that is the administrator's call. `freeswitch-sounds`
-is the large one.
+Two volumes are left with nothing to read them: `mediasoup` and
+`freeswitch-sounds`, the large one. Removing a volume cannot be undone, so that
+is the administrator's call.
+
+`freeswitch-meetings` is not one of them. It keeps the old name but 4.0 still
+mounts it in bbb-web, apps-akka and recordings as the per-meeting scratch, so
+removing it deletes live data.
 
 `update-module.d/15cleanup` stops and disables the four dead units, removes their
 containers, deletes the settings of services that no longer exist, and drops the
@@ -184,8 +214,8 @@ The two mute-announcement settings go with it. The 4.0 equivalent,
 `muteUnmuteAudioAlerts`, sits under `userSettingsProps`, so each participant
 already controls that tone from their own client settings menu.
 
-Administrators who want the disk back can remove the three volumes listed above
-by hand.
+Administrators who want the disk back can remove `mediasoup` and
+`freeswitch-sounds` by hand. Not `freeswitch-meetings`, which 4.0 still uses.
 
 ## Sources
 
