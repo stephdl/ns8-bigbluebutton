@@ -11,6 +11,9 @@ bigbluebutton.web.serverURL=https://{{ .Env.DOMAIN }}
 
 securitySalt={{ .Env.SHARED_SECRET }}
 
+# New in BigBlueButton 4.0: bbb-web signs its page tokens with this.
+pageTokenSecret={{ .Env.PAGE_TOKEN_SECRET }}
+
 redisHost=redis
 
 # Verbatim copy, one line changed: upstream swings this property to

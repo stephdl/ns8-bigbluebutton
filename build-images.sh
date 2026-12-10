@@ -23,25 +23,28 @@ corepack_version=0.36.0
 # org.nethserver.images label to open update PRs, and a floating tag gives it
 # nothing to compare against.
 #
-# The alangecker/* tags come from bigbluebutton/docker repos/tags at ref e7571f4
-# (BigBlueButton 3.0.39). Bump them as a set: mixing BBB component versions is
+# The alangecker/* tags come from bigbluebutton/docker branch bbb-4.0.3
+# (BigBlueButton 4.0.3). Bump them as a set: mixing BBB component versions is
 # not supported upstream.
 #
+# webrtc-sfu has no stable release for 4.0 yet, so the branch pins a beta and so
+# do we. renovate.json puts that one image on semver versioning, otherwise docker
+# versioning would read "-beta.3" as a compatibility suffix and never offer the
+# stable v2.25.0.
+#
 BBB_IMAGES=(
-    "docker.io/alangecker/bbb-docker-web:v3.0.39"
-    "docker.io/alangecker/bbb-docker-freeswitch:v1.11.3-v3.0.39"
-    "docker.io/alangecker/bbb-docker-nginx:v3.0.39-v5.4.8-1.29"
-    "docker.io/alangecker/bbb-docker-etherpad:2.4.2-s8328b77-p88f3f6b"
-    "docker.io/alangecker/bbb-docker-pads:v1.5.8"
-    "docker.io/alangecker/bbb-docker-bbb-export-annotations:v3.0.39"
-    "docker.io/alangecker/bbb-docker-webrtc-sfu:v2.24.0"
+    "docker.io/alangecker/bbb-docker-web:v4.0.3"
+    "docker.io/alangecker/bbb-docker-nginx:v4.0.3-v5.4.8-1.31"
+    "docker.io/alangecker/bbb-docker-livekit:v1.13.11"
+    "docker.io/alangecker/bbb-shared-notes-server:v4.0.3"
+    "docker.io/alangecker/bbb-docker-bbb-export-annotations:v4.0.3"
+    "docker.io/alangecker/bbb-docker-webrtc-sfu:v2.25.0-beta.3"
     "docker.io/alangecker/bbb-docker-webrtc-recorder:v0.19.0"
-    "docker.io/alangecker/bbb-docker-fsesl-akka:v3.0.39"
-    "docker.io/alangecker/bbb-docker-apps-akka:v3.0.39"
-    "docker.io/alangecker/bbb-docker-graphql-server:v3.0.39"
-    "docker.io/alangecker/bbb-docker-graphql-actions:v3.0.39"
-    "docker.io/alangecker/bbb-docker-graphql-middleware:v3.0.39"
-    "docker.io/alangecker/bbb-docker-recordings:v3.0.39"
+    "docker.io/alangecker/bbb-docker-apps-akka:v4.0.3"
+    "docker.io/alangecker/bbb-docker-graphql-server:v4.0.3"
+    "docker.io/alangecker/bbb-docker-graphql-actions:v4.0.3"
+    "docker.io/alangecker/bbb-docker-graphql-middleware:v4.0.3"
+    "docker.io/alangecker/bbb-docker-recordings:v4.0.3"
     "docker.io/bigbluebutton/greenlight:v3.9.2.1"
     "docker.io/library/postgres:16.16-alpine"
     "docker.io/library/redis:8.12.0-alpine"
@@ -72,24 +75,23 @@ buildah add "${container}" ui/dist /ui
 #
 # Port demands
 #
-# TCP (2): the only two ports the pod publishes to the node loopback -- nginx
-# 48087 for Traefik, and Redis for the three host-network containers.
-# FreeSWITCH's own ESL (8021) and SIP-over-WebSocket (5066) are NOT here: it
-# runs in the host namespace and keeps those defaults, which sit below 20000,
-# outside the allocator span.
+# TCP (3): the two ports the pod publishes to the node loopback -- nginx 48087
+# for Traefik, and Redis for the host-network containers -- plus the LiveKit
+# signalling port, which LiveKit binds itself in the host namespace.
+#
+# A module installed before 4.0 only holds two: update-module.d/10port-layout
+# asks the node for one more rather than moving the first two, which Traefik and
+# the host-network units already point at.
 #
 # UDP (9216): one contiguous range, split by bin/apply-port-layout into
-#   - the first 7168 ports  -> mediasoup RTC (public, declared in the firewall)
-#   - the next  1024 ports  -> eturnal relay (bound on the host, not public)
-#   - the last  1024 ports  -> FreeSWITCH RTP (bound on the host, not public)
-# FreeSWITCH upstream defaults to 16384-24576 (8193 ports), which overlaps the
-# core allocator span 20000-45000 and is far more than the SFU<->FreeSWITCH
-# audio leg needs: that leg uses one port per audio participant, not per stream.
-# 1024 is provisional, see docs/packaging-analysis.md section 5 blocker 2.
+#   - the first 8192 ports  -> LiveKit RTC (public, declared in the firewall)
+#   - the last  1024 ports  -> eturnal relay (bound on the host, not public)
+# LiveKit upstream defaults to 16384-32768, which overlaps the core allocator
+# span 20000-45000. The total stays 9216 so an existing install keeps its range.
 #
 buildah config --entrypoint=/ \
-    --label="org.nethserver.authorizations=node:fwadm traefik@node:routeadm" \
-    --label="org.nethserver.tcp-ports-demand=2" \
+    --label="org.nethserver.authorizations=node:fwadm,portsadm traefik@node:routeadm" \
+    --label="org.nethserver.tcp-ports-demand=3" \
     --label="org.nethserver.udp-ports-demand=9216" \
     --label="org.nethserver.rootfull=0" \
     --label="org.nethserver.max-per-node=1" \

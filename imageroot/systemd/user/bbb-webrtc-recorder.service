@@ -14,12 +14,13 @@
 
 [Unit]
 Description=Podman bbb-webrtc-recorder.service
-After=bigbluebutton.service redis-app.service
+After=bigbluebutton.service livekit.service redis-app.service
 Wants=bigbluebutton.service
 
 [Service]
 Environment=PODMAN_SYSTEMD_UNIT=%n
 EnvironmentFile=%S/state/environment
+EnvironmentFile=-%S/state/passwords.env
 Restart=always
 TimeoutStopSec=90
 ExecStartPre=/bin/rm -f %t/bbb-webrtc-recorder.pid %t/bbb-webrtc-recorder.ctr-id
@@ -28,6 +29,9 @@ ExecStart=/usr/bin/podman run --conmon-pidfile %t/bbb-webrtc-recorder.pid \
     --replace -d --name bbb-webrtc-recorder \
     --network=host \
     --env=BBBRECORDER_PUBSUB_ADAPTERS_REDIS_ADDRESS=127.0.0.1:${REDIS_PORT} \
+    --env=BBBRECORDER_LIVEKIT_HOST=ws://127.0.0.1:${LIVEKIT_PORT} \
+    --env=BBBRECORDER_LIVEKIT_APIKEY=bbb \
+    --env=BBBRECORDER_LIVEKIT_APISECRET=${LIVEKIT_SECRET} \
     --volume bbb-webrtc-recorder:/var/lib/bbb-webrtc-recorder:z \
     --entrypoint=/bin/sh \
     ${BBB_DOCKER_WEBRTC_RECORDER_IMAGE} \

@@ -6,7 +6,7 @@
 #
 
 #
-# Store the mediasoup addresses as DETECTED_PRIVATE_IP and DETECTED_PUBLIC_IP,
+# Store the LiveKit addresses as DETECTED_PRIVATE_IP and DETECTED_PUBLIC_IP,
 # defaults configure-module lets the administrator override.
 #
 # Nothing here is fatal: an unprobeable node installs with the fields empty.

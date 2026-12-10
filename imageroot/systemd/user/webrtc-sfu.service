@@ -4,19 +4,25 @@
 #
 
 #
-# mediasoup SFU. HOST network namespace: WebRTC media must bind the node's real
+# Signalling and recording bridge in front of LiveKit. HOST network namespace: it
+# still terminates WebRTC for the recorder leg, and must bind the node's real
 # addresses.
 #
-# That plus seccomp=unconfined, needed for io_uring, is the widest trust boundary
-# in the stack -- see docs/packaging-analysis.md section 7.
+# MEDIA_SERVER_ADAPTERS is empty on purpose: it turns the mediasoup and
+# FreeSWITCH adapters off, both gone since BigBlueButton 4.0.
+#
+# seccomp=unconfined is the widest trust boundary in the stack, see
+# docs/packaging-analysis.md section 7. It was needed for mediasoup's io_uring.
+# mediasoup is gone, so it may now be removable: kept until a real meeting on a
+# test node proves the SFU starts and records without it.
 #
 # No memlock limit, unlike upstream: a rootless process cannot raise its hard
-# limit anyway. Use mediasoup's disableLiburing to turn zero copy off.
+# limit anyway.
 #
 
 [Unit]
 Description=Podman webrtc-sfu.service
-After=bigbluebutton.service freeswitch.service redis-app.service
+After=bigbluebutton.service livekit.service redis-app.service
 Wants=bigbluebutton.service
 
 [Service]
@@ -33,8 +39,7 @@ ExecStart=/usr/bin/podman run --conmon-pidfile %t/webrtc-sfu.pid \
     --network=host \
     --security-opt seccomp=unconfined \
     --env-file=%S/state/passwords.env \
-    --env=MS_WEBRTC_LISTEN_IPS=${MS_WEBRTC_LISTEN_IPS} \
-    --volume mediasoup:/var/mediasoup:z \
+    --env=MEDIA_SERVER_ADAPTERS=[] \
     --volume %S/state/overrides/webrtc-sfu-config.yaml:/etc/bigbluebutton/bbb-webrtc-sfu/production.yml:ro,z \
     --tmpfs /var/log/bbb-webrtc-sfu \
     ${BBB_DOCKER_WEBRTC_SFU_IMAGE}

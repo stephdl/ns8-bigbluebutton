@@ -50,7 +50,6 @@ VERBATIM = (
 )
 
 ENTRYPOINTS = (
-    "freeswitch-entrypoint.sh",
     "greenlight-entrypoint.sh",
     "recordings-entrypoint.sh",
     "apps-akka-entrypoint.sh",
@@ -116,6 +115,14 @@ for name in ENTRYPOINTS:
 
 peers = [ip for ip in (env.get("PUBLIC_IP", ""), env.get("PRIVATE_IP", "")) if ip]
 
+# Read before the substitution table below, which carries the LiveKit API key.
+pw = agent.read_envfile(os.path.join(state_dir, "passwords.env"))
+
+# An install updated from 3.x gets this in update-module.d/08livekit-port. Say so
+# plainly: without it the placeholder assert below would only report "@" twice.
+agent.assert_exp("LIVEKIT_PORT" in env,
+                 "LIVEKIT_PORT is not set, the LiveKit signalling port was never allocated")
+
 
 def relay_address():
     found = subprocess.run(["turn-relay-address", env.get("PRIVATE_IP", ""), env.get("PUBLIC_IP", "")],
@@ -132,8 +139,11 @@ def relay_address():
 placeholders = {
     "@@REDIS_PORT@@": env["REDIS_PORT"],
     "@@TRAEFIK_HOST@@": env["TRAEFIK_HOST"],
-    "@@MEDIASOUP_MIN_PORT@@": env["MEDIASOUP_MIN_PORT"],
-    "@@MEDIASOUP_MAX_PORT@@": env["MEDIASOUP_MAX_PORT"],
+    "@@PUBLIC_IP@@": env["PUBLIC_IP"],
+    "@@LIVEKIT_PORT@@": env["LIVEKIT_PORT"],
+    "@@LIVEKIT_MIN_PORT@@": env["LIVEKIT_MIN_PORT"],
+    "@@LIVEKIT_MAX_PORT@@": env["LIVEKIT_MAX_PORT"],
+    "@@LIVEKIT_SECRET@@": pw["LIVEKIT_SECRET"],
     "@@TURN_RELAY_MIN_PORT@@": env["TURN_RELAY_MIN_PORT"],
     "@@TURN_RELAY_MAX_PORT@@": env["TURN_RELAY_MAX_PORT"],
     "@@RELAY_IPV4_ADDR@@": relay_address(),
@@ -142,7 +152,7 @@ placeholders = {
     "@@WHITELIST_PEERS@@": json.dumps(peers),
 }
 
-for name in ("webrtc-sfu-config.yaml", "nginx.conf", "eturnal.yml"):
+for name in ("webrtc-sfu-config.yaml", "nginx.conf", "eturnal.yml", "livekit.yaml", "livekit.nginx"):
     with open(os.path.join(src_dir, name + ".in")) as fp:
         content = fp.read()
     for key, value in placeholders.items():
@@ -150,11 +160,14 @@ for name in ("webrtc-sfu-config.yaml", "nginx.conf", "eturnal.yml"):
     agent.assert_exp("@@" not in content, f"unsubstituted placeholder in {name}")
     render(name, content.encode())
 
+# Holds the LiveKit API key, and podman mounts it into a container that runs as
+# a different user, so group and other get nothing.
+os.chmod(os.path.join(dst_dir, "livekit.yaml"), 0o600)
+
 with open(manifest_path, "w") as fp:
     json.dump(manifest, fp, indent=1, sort_keys=True)
 
 # A file rather than podman --env: DATABASE_URL embeds a password ps would show.
-pw = agent.read_envfile(os.path.join(state_dir, "passwords.env"))
 gl_path = os.path.join(dst_dir, "greenlight.env")
 gl_fd = os.open(gl_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(gl_fd, "w") as fp:

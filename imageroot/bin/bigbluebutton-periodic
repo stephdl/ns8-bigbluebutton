@@ -17,29 +17,8 @@ exec 1>&2 # Redirect any output to the journal
 # Upstream default, hardcoded as history=5 in mod/periodic/entrypoint.sh.
 PRESENTATION_MAX_AGE_DAYS=5
 
-# runagent provides the module environment; secrets are deliberately not in it.
-if [ -f "${AGENT_STATE_DIR}/passwords.env" ]; then
-    # shellcheck source=/dev/null
-    . "${AGENT_STATE_DIR}/passwords.env"
-fi
-
 #
-# 1. Resynchronise the FreeSWITCH clock
-#
-# ESL is on loopback because FreeSWITCH shares the host namespace. The password
-# is required, unlike in upstream's mod/periodic/bbb-resync-freeswitch.
-#
-if podman container exists freeswitch; then
-    podman exec freeswitch /opt/freeswitch/bin/fs_cli \
-        -H 127.0.0.1 -p "${FSESL_PASSWORD}" \
-        -x 'fsctl sync_clock_when_idle' \
-        || echo "bigbluebutton-periodic: FreeSWITCH clock resync failed"
-else
-    echo "bigbluebutton-periodic: freeswitch container is not running, skipping clock resync"
-fi
-
-#
-# The remaining jobs walk the recordings volume from the host. Resolve it once.
+# The jobs below walk the recordings volume from the host. Resolve it once.
 #
 BBB_VOLUME=$(podman volume inspect bigbluebutton --format '{{.Mountpoint}}' 2>/dev/null)
 
@@ -49,12 +28,12 @@ if [ -z "${BBB_VOLUME}" ] || [ ! -d "${BBB_VOLUME}" ]; then
 fi
 
 #
-# 2. Make sure the instance has an administrator, in case the database was not
+# 1. Make sure the instance has an administrator, in case the database was not
 #    ready when Greenlight last started.
 seed-default-admin --wait 0 || echo "bigbluebutton-periodic: administrator check failed"
 
 #
-# 3. Drop stale presentation upload directories
+# 2. Drop stale presentation upload directories
 #
 # The volume belongs to the container's rootless user namespace, not the host
 # UID this script runs as: an rm here would get "Permission denied" and this
@@ -66,7 +45,7 @@ find "${BBB_VOLUME}/" -maxdepth 1 -type d -name "*-[0-9]*" \
     || echo "bigbluebutton-periodic: presentation cleanup failed"
 
 #
-# 4. Delete learning dashboards past their retention
+# 3. Delete learning dashboards past their retention
 #
 # Before the recording section, which exits early when recording is off. bbb-web
 # also schedules this, but from a timer a restart loses.
@@ -82,7 +61,7 @@ if [ "${LEARNING_DASHBOARD_MAX_AGE_DAYS}" != "0" ] && [ -d "${LD_DIR}" ]; then
 fi
 
 #
-# 5. Delete recordings past their retention
+# 4. Delete recordings past their retention
 #
 # Two databases know about a recording. BigBlueButton's own, which is why the files go
 # through bbb-record rather than a plain rm, and Greenlight's, which keeps a row of its
