@@ -9,7 +9,8 @@ The examples use the instance `bigbluebutton1`.
 ## Requirements
 
 **One instance per node.** The module is labelled `max-per-node=1`. It asks the node for 9216
-UDP ports, and an SFU plus an audio mixer saturate the CPU of a node well before its ports.
+UDP ports, and LiveKit forwarding everyone's audio and video saturates the CPU of a node well
+before its ports.
 
 **A public IP address reachable over UDP.** WebRTC media does not travel over the Traefik HTTPS
 port. The LiveKit UDP range must be reachable from the Internet. The module opens it in the
