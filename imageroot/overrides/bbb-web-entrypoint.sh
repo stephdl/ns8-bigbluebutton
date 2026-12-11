@@ -33,4 +33,10 @@ else
     echo "bbb-web: no internal certificate to trust at $CRT" >&2
 fi
 
+# Since BigBlueButton 4.0 the image entrypoint concatenates this file onto the
+# rendered properties, under set -e, and upstream mounts it from conf/. The
+# module renders everything into the template instead, so an empty file is all
+# that is needed and its absence would kill the container.
+touch /etc/bigbluebutton/bbb-web.custom.properties
+
 exec /entrypoint.sh

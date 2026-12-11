@@ -18,23 +18,11 @@
       "allowedVersions": "!/-(alpine|amazonlinux)$/"
     },
     {
-      "description": "These three tags carry a compatibility suffix that docker versioning requires to stay byte-identical, so no upgrade is ever offered. Loose versioning compares the suffix instead of demanding equality; allowedVersions pins the tag shape, because loose alone would happily walk back to an unrelated tag scheme (freeswitch v2.7.0) or read a date tag as a version.",
-      "matchDatasources": ["docker"],
-      "matchDepNames": ["alangecker/bbb-docker-freeswitch"],
-      "versioning": "loose",
-      "allowedVersions": "/^v1\\.\\d+\\.\\d+-v3\\.\\d+\\.\\d+$/"
-    },
-    {
+      "description": "This tag carries a compatibility suffix that docker versioning requires to stay byte-identical, so no upgrade is ever offered. Loose versioning compares the suffix instead of demanding equality; allowedVersions pins the tag shape, because loose alone would happily read a date tag as a version.",
       "matchDatasources": ["docker"],
       "matchDepNames": ["alangecker/bbb-docker-nginx"],
       "versioning": "loose",
-      "allowedVersions": "/^v3\\.\\d+\\.\\d+-v\\d+\\.\\d+\\.\\d+-\\d+\\.\\d+$/"
-    },
-    {
-      "matchDatasources": ["docker"],
-      "matchDepNames": ["alangecker/bbb-docker-etherpad"],
-      "versioning": "loose",
-      "allowedVersions": "/^\\d+\\.\\d+\\.\\d+-s[0-9a-f]+-p[0-9a-f]+$/"
+      "allowedVersions": "/^v4\\.\\d+\\.\\d+-v\\d+\\.\\d+\\.\\d+-\\d+\\.\\d+$/"
     },
     {
       "description": "Mixing BigBlueButton component versions is not supported upstream, so the whole alangecker set must move in a single PR. separateMinorPatch undoes the split from :automergePatch, which would also merge the patch half alone. A BigBlueButton bump always needs a manual test.",
@@ -43,6 +31,18 @@
       "groupName": "BigBlueButton images",
       "separateMinorPatch": false,
       "automerge": false
+    },
+    {
+      "description": "BigBlueButton 4.0 has no stable webrtc-sfu, so we track the beta that upstream pins. Docker versioning would read -beta.3 as a compatibility suffix that must stay byte-identical, and the stable v2.25.0 would never be offered. Semver orders the prerelease below the release, and ignoreUnstable keeps both the next beta and the stable in view while the current version is itself unstable. Drop this rule once a stable tag is pinned.",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["alangecker/bbb-docker-webrtc-sfu"],
+      "versioning": "semver"
+    },
+    {
+      "description": "LiveKit is pinned by hand upstream and follows its own release cycle, so it must not wait behind a BigBlueButton bump. Listed after the group rule, which Renovate would otherwise apply last.",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["alangecker/bbb-docker-livekit"],
+      "groupName": "LiveKit"
     }
   ]
 }

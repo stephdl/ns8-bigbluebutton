@@ -16,13 +16,13 @@ flowchart LR
         subgraph Pod["rootless pod bigbluebutton, slirp4netns"]
             N["nginx-app"]
             GL["greenlight-app"]
-            W["bbb-web, GraphQL,<br/>akka, Etherpad, pads"]
+            W["bbb-web, GraphQL,<br/>akka, shared notes"]
             R[("redis-app")]
             PG[("postgres-app")]
         end
         subgraph Host["host network"]
-            S["webrtc-sfu<br/>mediasoup"]
-            F["freeswitch"]
+            L["livekit"]
+            S["webrtc-sfu"]
             REC["bbb-webrtc-recorder"]
             E["eturnal, optional"]
         end
@@ -30,14 +30,14 @@ flowchart LR
     B -- "HTTPS" --> T -- "127.0.0.1:NGINX_PORT" --> N
     N --> GL
     N --> W
+    N -- "/livekit/, 10.0.2.2" --> L
     W --- R
     W --- PG
-    B -- "UDP mediasoup range" --> FW --> S
+    B -- "UDP LiveKit range" --> FW --> L
     B -. "TCP and UDP 3478" .-> FW -.-> E
-    S -- "RTP, FreeSWITCH range" --- F
-    S --- REC
+    S -- "API and webhooks" --- L
+    REC --- L
     S -- "127.0.0.1:REDIS_PORT" --> R
-    F -- "ESL 8021" --- W
 ```
 
 The pod publishes two ports on the node loopback: nginx, behind Traefik, and Redis, for the
@@ -45,21 +45,23 @@ containers on the host network. Nothing in the pod is reachable from outside.
 
 Inside the pod, every peer resolves to `127.0.0.1` through `--add-host`. BigBlueButton is a
 single-host product: the `10.7.7.x` addressing of `bigbluebutton/docker` only exists to fit
-compose. None of the fourteen services collide on a port, so nothing was renumbered. The pod
-reaches `freeswitch` and `webrtc-sfu` on `10.0.2.2`, the node loopback seen from slirp4netns.
+compose. None of the twelve services collide on a port, so nothing was renumbered. The pod
+reaches `livekit` and `webrtc-sfu` on `10.0.2.2`, the node loopback seen from slirp4netns.
 
-FreeSWITCH, the SFU and the recorder run on the host network. They exchange RTP for every audio
-leg of a conference. Inside the pod, every audio packet would cross rootlessport in userspace.
+LiveKit, the SFU and the recorder run on the host network. LiveKit carries the audio, the
+cameras and the screen sharing. Inside the pod, every media packet would cross rootlessport in
+userspace.
 
 ## Components
 
 | | Containers |
 | --- | --- |
-| **Pod** | postgres, redis, bbb-web, nginx, greenlight, etherpad, bbb-pads, bbb-export-annotations, apps-akka, fsesl-akka, bbb-graphql-server, bbb-graphql-actions, bbb-graphql-middleware, recordings |
-| **Host network** | freeswitch, webrtc-sfu, bbb-webrtc-recorder, eturnal when TURN is on |
+| **Pod** | postgres, redis, bbb-web, nginx, greenlight, bbb-shared-notes-server, bbb-export-annotations, apps-akka, bbb-graphql-server, bbb-graphql-actions, bbb-graphql-middleware, recordings |
+| **Host network** | livekit, webrtc-sfu, bbb-webrtc-recorder, eturnal when TURN is on |
 
-The images come from `bigbluebutton/docker` at BigBlueButton 3.0.39, with Greenlight 3.9.2.1,
-PostgreSQL 16, Redis 8 and eturnal 1.12.3. They are pinned in `build-images.sh`.
+The images come from `bigbluebutton/docker` at BigBlueButton 4.0.3, with LiveKit 1.13.11,
+Greenlight 3.9.2.1, PostgreSQL 16, Redis 8 and eturnal 1.12.3. They are pinned in
+`build-images.sh`.
 
 `recordings` and `bbb-webrtc-recorder` run only with `enable_recording`. `eturnal` runs only with
 `turn_enabled`. `configure-module` stops and disables them otherwise.
@@ -68,27 +70,28 @@ PostgreSQL 16, Redis 8 and eturnal 1.12.3. They are pinned in `build-images.sh`.
 
 | | Range | Reachable from |
 | --- | --- | --- |
-| mediasoup RTC | 7168 UDP, allocated | the Internet |
+| LiveKit RTC | 8192 UDP, allocated | the Internet |
 | eturnal relay | 1024 UDP, allocated | the node only |
-| FreeSWITCH RTP | 1024 UDP, allocated | the node only |
 | TURN and STUN | 3478 TCP and UDP, fixed, only when on | the Internet |
 | nginx, Redis | 2 TCP, allocated | the node loopback |
-| FreeSWITCH ESL, SIP over WebSocket | 8021, 5066 | the node only |
+| LiveKit signalling | 1 TCP, allocated | the node only |
 
 ```mermaid
 flowchart LR
-    A["9216 UDP ports<br/>from the core"] --> M["first 7168<br/>mediasoup, public"]
-    A --> T["next 1024<br/>eturnal relay"]
-    A --> F["last 1024<br/>FreeSWITCH RTP"]
+    A["9216 UDP ports<br/>from the core"] --> M["first 8192<br/>LiveKit, public"]
+    A --> T["last 1024<br/>eturnal relay"]
 ```
 
-`bin/apply-port-layout` splits one UDP allocation into three ranges. It runs at create, at every
+`bin/apply-port-layout` splits one UDP allocation into two ranges. It runs at create, at every
 configure and at update, so a restore or clone on another node never reuses the numbers of the
 old node. The relay range is carved out instead of allocated on demand: the core can only
-release all the UDP ports of a module at once. The FreeSWITCH upstream default of 16384-24576 is
+release all the UDP ports of a module at once. The LiveKit upstream default of 16384-32768 is
 not used: it overlaps the NS8 allocator span of 20000-45000.
 
-The node firewall opens the mediasoup range, and TCP and UDP 3478 when TURN is on. Nothing else.
+The LiveKit signalling port is the third TCP port. LiveKit binds it itself in the host
+namespace, and the pod's nginx proxies `/livekit/` to it on `10.0.2.2`.
+
+The node firewall opens the LiveKit range, and TCP and UDP 3478 when TURN is on. Nothing else.
 
 ## Settings and secrets
 
@@ -98,7 +101,23 @@ restarts.
 
 Secrets live in `state/passwords.env`, mode 0600, never in the environment: the environment is
 stored in Redis in plain text, where every module of the node can read it. `generate-secrets`
-creates them at install. The update and the restore add the ones an older instance lacks.
+creates seven of them at install: `SHARED_SECRET`, `POSTGRES_PASSWORD`,
+`HASURA_GRAPHQL_ADMIN_SECRET`, `RAILS_SECRET`, `TURN_SECRET`, and since 4.0 `LIVEKIT_SECRET` and
+`PAGE_TOKEN_SECRET`. The update and the restore add the ones an older instance lacks, and the
+update deletes the three 3.x left behind. `TURN_EXT_SECRET` is the exception: it comes from the
+Settings form, not from the generator.
+
+A secret in a podman argument would show up in `ps` and in `systemctl show`, so `render-overrides`
+writes four more files instead, each 0600 and none of them backed up since they are rendered
+again at every configure: `state/eturnal.env`, `state/overrides/greenlight.env`,
+`state/overrides/bbb-webrtc-recorder.env` and `state/overrides/livekit.yaml`.
+
+`render-overrides` also issues the internal certificate. Several containers call the site by its
+public name and validate what answers, so the pod serves a self-signed certificate for
+`TRAEFIK_HOST` on its own 443. It is reissued only when the host name stops matching, which is
+why a rename takes a restart to settle. Traefik cannot supply it: `upload-certificate` refuses a
+self-signed one unless the whole node switches to selfsign verification, which is not this
+module's call.
 
 Greenlight gets its SMTP settings from `bin/discover-smarthost`, at each start of
 `greenlight-app`. The `smarthost-changed` event restarts Greenlight only.
@@ -108,12 +127,11 @@ Greenlight gets its SMTP settings from `bin/discover-smarthost`, at each start o
 `bigbluebutton-periodic.timer` runs 15 minutes after boot, then every 30 minutes. It replaces the
 upstream `periodic` container. In order:
 
-1. resynchronises the FreeSWITCH clock,
-2. seeds the bootstrap administrator, in case the database was not ready when Greenlight
+1. seeds the bootstrap administrator, in case the database was not ready when Greenlight
    started,
-3. deletes presentation upload directories older than 5 days,
-4. deletes learning dashboards past `learning_dashboard_max_age_days`, unless it is `0`,
-5. deletes recordings past `recording_max_age_days`, when recording is on and the retention is
+2. deletes presentation upload directories older than 5 days,
+3. deletes learning dashboards past `learning_dashboard_max_age_days`, unless it is `0`,
+4. deletes recordings past `recording_max_age_days`, when recording is on and the retention is
    not `0`.
 
 One failing job does not stop the others.
@@ -126,24 +144,25 @@ flowchart LR
         K1["state/passwords.env"]
         K2["state/custom"]
         K3["state/greenlight.pg_dump"]
-        K4[("volume bigbluebutton<br/>recordings, presentations")]
-        K5[("volume bbb-webrtc-recorder<br/>raw media")]
-        K6[("volume greenlight<br/>uploads")]
+        K4["state/blocknote.pg_dump"]
+        K5[("volume bigbluebutton<br/>recordings, presentations")]
+        K6[("volume bbb-webrtc-recorder<br/>raw media")]
+        K7[("volume greenlight<br/>uploads")]
     end
     subgraph Lost["not backed up"]
-        L1[("postgres-data<br/>rebuilt from the dump")]
+        L1[("postgres-data<br/>rebuilt from the dumps")]
         L2[("redis-data<br/>live state, job queue")]
-        L3[("mediasoup,<br/>freeswitch-meetings")]
-        L4[("freeswitch-sounds<br/>downloaded again")]
+        L3[("freeswitch-meetings<br/>per-meeting scratch")]
     end
 ```
 
-`module-dump-state` dumps the Greenlight database before the backup. The two GraphQL databases
-are left out: `bbb-graphql-server` drops and creates `bbb_graphql` again at every start, and
-applies the metadata of `hasura_app` from the image.
+`module-dump-state` dumps the Greenlight database and `blocknote_app`, the shared notes, before
+the backup. The two GraphQL databases are left out: `bbb-graphql-server` drops and creates
+`bbb_graphql` again at every start, and applies the metadata of `hasura_app` from the image.
 
-`restore-module` copies the settings back, loads the dump in a temporary PostgreSQL container,
-adds the missing secrets, then runs `configure-module` with Let's Encrypt and TURN off. When the
+`restore-module` copies the settings back, loads the dumps in a temporary PostgreSQL container,
+adds the missing secrets, then runs `configure-module` with Let's Encrypt and TURN off. A backup
+taken before 4.0 carries no notes dump, and the restore skips it. When the
 detected addresses of the new node differ from the stored ones, it announces the detected ones.
 `clone-module` does the same, with a fresh database.
 
@@ -153,9 +172,11 @@ detected addresses of the new node differ from the stored ones, it announces the
 
 | Step | Does |
 | --- | --- |
-| `05secrets` | adds the secrets an older instance lacks |
+| `05secrets` | adds the secrets an older instance lacks, and drops the obsolete ones |
+| `08livekit-port` | asks the node for the third TCP port, for instances installed before LiveKit |
 | `10port-layout` | computes the port layout again, for instances without a relay range |
-| `20restart` | restarts the pod and every container, since systemd does not cascade a restart |
+| `15cleanup` | stops, disables and clears the failed state of the units BigBlueButton 4.0 dropped, removes their containers, deletes their environment variables, and drops the orphaned Etherpad keys from Redis. It leaves the `mediasoup` and `freeswitch-sounds` volumes for the administrator |
+| `20restart` | try-restarts every unit, since systemd does not cascade a restart, and additionally enables and starts `livekit` and `bbb-shared-notes-server-app`, which are new in 4.0 and would otherwise be skipped |
 
 ## Differences from upstream
 
@@ -165,14 +186,15 @@ The port is not a straight translation of `bigbluebutton/docker`:
   `turns:${DOMAIN}:443`, which collides with Traefik, and always emits the `turn0` bean. Here the
   beans exist only while `turn_enabled` is true.
 - **No STUN setting.** `sample.env` ships a third-party public STUN server, which would receive
-  the IP address of every participant. Here mediasoup announces its own address, and the
+  the IP address of every participant. Here LiveKit announces its own address, and the
   built-in TURN server answers STUN.
 - **Greenlight is the front end**, at the site root, with a bootstrap administrator. The
   BigBlueButton API stays available for another front end.
 - **haproxy is replaced by Traefik**, and `periodic` by a systemd timer.
 - **Collabora, webhooks and the Prometheus exporter are not included.**
-- **SIP dial-in is off.** The `external-dialin` FreeSWITCH profile is removed, so port 5060 is
-  never bound and does not collide with ns8-nethvoice-proxy on the same node.
+- **SIP dial-in is off.** Upstream keeps it behind `ENABLE_SIP_DIALIN`, with FreeSWITCH and
+  `livekit-sip`. Neither image is shipped here, so port 5060 is never bound and does not collide
+  with ns8-nethvoice-proxy on the same node.
 - **Recordings give the web player only, not MP4.** The `video` format is not built into the
   upstream recordings image.
 - **The learning dashboard is served its data.** The upstream nginx points

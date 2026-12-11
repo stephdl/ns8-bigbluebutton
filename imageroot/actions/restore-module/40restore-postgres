@@ -34,6 +34,14 @@ chmod 755 restore/initdb/10-create-databases.sh
 #
 # ON_ERROR_STOP because pg_restore's exit code alone let a database come back
 # quietly incomplete.
+#
+# blocknote_app is handled apart from the three above. It is not in
+# POSTGRES_MULTIPLE_DATABASES because bbb-shared-notes-server creates it itself,
+# owned by a role of the same name, and initdb.sh would hand it to postgres
+# instead. Its objects keep their owner for the same reason: --no-owner would
+# leave the application role unable to write. A backup taken before 4.0 carries
+# no such dump, and the block is skipped.
+#
 cat - >restore/20-restore.sh <<'EOS'
 #!/bin/bash
 set -e -o pipefail
@@ -41,6 +49,20 @@ echo "Restoring greenlight"
 pg_restore --no-owner --no-privileges --file=- /dumps/greenlight.pg_dump \
     | sed "s/set_config('search_path', '', false)/set_config('search_path', 'public', false)/" \
     | psql -v ON_ERROR_STOP=1 -U postgres -q -d greenlight >/dev/null
+
+# -s, not -f: a backup interrupted mid-dump leaves an empty file, and pg_restore
+# would fail on it under set -e.
+if [ -s /dumps/blocknote.pg_dump ]; then
+    echo "Restoring blocknote_app"
+    psql -v ON_ERROR_STOP=1 -U postgres -q -d postgres >/dev/null <<'SQL'
+-- Same literal as upstream mod/bbb-shared-notes-server/entrypoint.sh, which
+-- creates this role with app_pass=blocknote_app. If upstream ever changes it the
+-- restore still succeeds and the notes server then cannot log in.
+CREATE ROLE blocknote_app WITH LOGIN PASSWORD 'blocknote_app';
+CREATE DATABASE blocknote_app OWNER blocknote_app;
+SQL
+    pg_restore -U postgres --exit-on-error -d blocknote_app /dumps/blocknote.pg_dump
+fi
 EOS
 chmod 755 restore/20-restore.sh
 
@@ -83,4 +105,4 @@ podman exec restore_db /restore.sh
 # it needing crash recovery.
 podman stop --time 60 restore_db >/dev/null
 
-rm -rfv restore/ greenlight.pg_dump
+rm -rfv restore/ greenlight.pg_dump blocknote.pg_dump

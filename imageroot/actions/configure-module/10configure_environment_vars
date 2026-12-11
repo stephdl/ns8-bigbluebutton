@@ -15,7 +15,7 @@ data = json.load(sys.stdin)
 agent.set_env("TRAEFIK_HOST", data["host"])
 agent.set_env("TRAEFIK_LETS_ENCRYPT", str(data.get("lets_encrypt", False)).lower())
 
-# mediasoup binds an address the node owns and announces the one clients reach,
+# LiveKit binds an address the node owns and announces the one clients reach,
 # which is why these are two fields and not one. The core cannot supply the
 # public one: get-facts anonymises default_ipv4 through pseudo_ip().
 #
@@ -25,24 +25,17 @@ agent.assert_exp(bool(public_address),
                  "public_address is required and could not be detected")
 agent.set_env("PUBLIC_IP", public_address)
 
-# The wildcard must match the family, or mediasoup announces an address it is not
-# listening on. Detection only ever proposes IPv4; an IPv6 address is hand-entered.
-listen_ips = [{"ip": "::" if ":" in public_address else "0.0.0.0",
-               "announcedIp": public_address}]
-
-# A second entry spares internal clients NAT reflection, which many routers lack.
 private_address = data["private_address"]
 if private_address:
-    listen_ips.append({"ip": private_address, "announcedIp": private_address})
     agent.set_env("PRIVATE_IP", private_address)
     agent.set_env("BEHIND_NAT", "true")
 else:
     agent.set_env("PRIVATE_IP", "")
     agent.set_env("BEHIND_NAT", "false")
 
-# Compact separators: state/environment is also read by shell helpers, and a
-# space in the value trips anything that sources the file.
-agent.set_env("MS_WEBRTC_LISTEN_IPS", json.dumps(listen_ips, separators=(",", ":")))
+# mediasoup took its two listen addresses from here. LiveKit reads node_ip and
+# advertise_internal_ip in overrides/livekit.yaml.in instead.
+agent.unset_env("MS_WEBRTC_LISTEN_IPS")
 
 # STUN is no longer a setting: drop the value an older release stored.
 agent.unset_env("STUN_SERVER")
@@ -73,9 +66,6 @@ agent.set_env("LEARNING_DASHBOARD_MAX_AGE_DAYS", str(data["learning_dashboard_ma
 # bbb-web wants minutes and dockerize cannot multiply.
 agent.set_env("LEARNING_DASHBOARD_CLEANUP_MINUTES",
               str(data["learning_dashboard_max_age_days"] * 1440))
-agent.set_env("SOUNDS_LANGUAGE", data["sounds_language"])
-agent.set_env("DISABLE_SOUND_MUTED", str(data["disable_sound_muted"]).lower())
-agent.set_env("DISABLE_SOUND_ALONE", str(data["disable_sound_alone"]).lower())
 agent.set_env("WELCOME_MESSAGE", data["welcome_message"])
 agent.set_env("WELCOME_FOOTER", data["welcome_footer"])
 

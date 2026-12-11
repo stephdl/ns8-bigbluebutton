@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "Detect the node addresses",
     "$id": "http://nethserver.org/json-schema/task/output/bigbluebutton/detect-addresses",
-    "description": "Probe the addresses mediasoup can bind and announce",
+    "description": "Probe the addresses LiveKit can bind and announce",
     "examples": [
         {
             "public_address": "203.0.113.10",

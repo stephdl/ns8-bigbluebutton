@@ -1,0 +1,62 @@
+#
+# From bigbluebutton/docker mod/livekit/livekit.yaml, branch bbb-4.0.3, with the
+# ports, the Redis address and the API key rendered from the module state.
+#
+# node_ip is what clients are told to send media to. use_external_ip must stay
+# false for it to take effect, and advertise_internal_ip keeps the node's own
+# address as a second candidate, which spares internal clients the NAT
+# reflection many routers do not do. That pair replaces what mediasoup did with
+# two entries in MS_WEBRTC_LISTEN_IPS.
+#
+
+port: @@LIVEKIT_PORT@@
+
+logging:
+  level: info
+
+rtc:
+  port_range_start: @@LIVEKIT_MIN_PORT@@
+  port_range_end: @@LIVEKIT_MAX_PORT@@
+  use_external_ip: false
+  node_ip: @@PUBLIC_IP@@
+  advertise_internal_ip: true
+  # ICE over TCP would need a port of its own, and eturnal already covers the
+  # clients that cannot send UDP.
+  tcp_port: 0
+  allow_tcp_fallback: false
+  # wg0 is the NethServer cluster mesh, reachable by no client. Left in, every
+  # remote peer is offered that candidate and has to wait for it to time out.
+  # A VPN interface is deliberately not excluded: a road warrior reaches the node
+  # through it.
+  interfaces:
+    excludes:
+      - wg0
+      - docker0
+      - podman0
+      - cni-podman0
+
+redis:
+  address: 127.0.0.1:@@REDIS_PORT@@
+
+keys:
+  bbb: @@LIVEKIT_SECRET@@
+
+webhook:
+  api_key: bbb
+  urls:
+    # webrtc-sfu shares the host namespace, so this never leaves the node.
+    - http://127.0.0.1:3040/livekit-webhook
+
+audio:
+  active_level: 50
+  min_percentile: 10
+  update_interval: 500
+  smooth_intervals: 0
+
+room:
+  enabled_codecs:
+    - mime: audio/opus
+    - mime: audio/red
+    - mime: video/vp8
+    - mime: video/rtx
+  enable_remote_unmute: true

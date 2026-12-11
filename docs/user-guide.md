@@ -4,7 +4,7 @@ This guide is for the people who hold meetings and the people who join them. You
 gives you the address, like `https://bbb.example.org/`.
 
 The screens come from [Greenlight](https://github.com/bigbluebutton/greenlight) 3.9 and
-BigBlueButton 3.0. The labels below are the English ones of that version.
+BigBlueButton 4.0. The labels below are the English ones of that version.
 
 ## What you need
 
@@ -55,7 +55,12 @@ another network. Your administrator can turn on a relay server for this case.
 ## In the meeting
 
 The chat, the shared notes, the whiteboard, the polls and the screen sharing are in the meeting
-window. A voice announces when you are muted or alone, in the language your administrator chose.
+window. Your browser plays a short tone when your microphone is cut or reopened. You can turn
+that tone off in your own settings, under the three dots at the top right. There is no spoken
+announcement and no language to pick: the server no longer speaks.
+
+What you write in the shared notes stays with the room. It outlives the meeting and is kept in
+the server backup, so you find it again at the next session.
 
 When your administrator turned them on, live subtitles show what is said. Click the **CC**
 button to see them. They are made by the browser of whoever speaks, so a speaker on Firefox or

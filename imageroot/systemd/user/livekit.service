@@ -1,0 +1,42 @@
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# LiveKit SFU, the media server since BigBlueButton 4.0. HOST network namespace:
+# WebRTC media must bind the node's real addresses.
+#
+# The API key lives in the rendered config, not in LIVEKIT_KEYS: that variable
+# takes "bbb: <secret>", and the space would split the podman argument.
+#
+
+[Unit]
+Description=Podman livekit.service
+After=bigbluebutton.service redis-app.service
+Wants=bigbluebutton.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=%S/state/environment
+WorkingDirectory=%S/state
+Restart=always
+TimeoutStopSec=90
+ExecStartPre=/bin/rm -f %t/livekit.pid %t/livekit.ctr-id
+ExecStart=/usr/bin/podman run --conmon-pidfile %t/livekit.pid \
+    --cidfile %t/livekit.ctr-id --cgroups=no-conmon \
+    --replace -d --name livekit \
+    --network=host \
+    --cap-add=SYS_NICE \
+    --cap-add=SYS_RESOURCE \
+    --volume %S/state/overrides/livekit.yaml:/etc/livekit.yaml:ro,z \
+    ${BBB_DOCKER_LIVEKIT_IMAGE} \
+    --config /etc/livekit.yaml
+ExecStop=/usr/bin/podman stop --ignore --cidfile %t/livekit.ctr-id -t 10
+ExecStopPost=/usr/bin/podman rm --ignore -f --cidfile %t/livekit.ctr-id
+SyslogIdentifier=%u
+PIDFile=%t/livekit.pid
+Type=forking
+
+[Install]
+WantedBy=default.target

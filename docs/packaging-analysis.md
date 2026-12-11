@@ -7,6 +7,11 @@ in section 8.
 > reconciled with what was actually shipped: FreeSWITCH runs in the host network namespace
 > rather than in the pod, which changes sections 2b, 3, 4 and blocker 2. The reasoning that
 > led there is kept rather than rewritten, because the wrong turn is the useful part.
+>
+> **This document describes the 3.0 packaging.** BigBlueButton 4.0 replaced mediasoup and
+> FreeSWITCH with LiveKit, and Etherpad with a notes server backed by Postgres. Everything
+> below about media servers, the UDP split, the sound packs and the ESL is history. See
+> [bbb4-migration.md](bbb4-migration.md) for what the module runs now.
 
 ## Sources read
 

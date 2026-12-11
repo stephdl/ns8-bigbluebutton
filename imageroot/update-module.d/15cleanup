@@ -1,0 +1,90 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Nethesis S.r.l.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# BigBlueButton 4.0 drops FreeSWITCH, fsesl-akka, Etherpad and bbb-pads. Their
+# unit files are gone from the new image, but systemd still has them enabled and
+# their containers still running, so stop them here.
+#
+# Nothing in here may abort the script. Every step is cleanup of something the
+# new release no longer uses, and run-scriptdir only warns on a failure, so an
+# early exit silently skips the steps below without stopping the update. Hence
+# the explicit tolerance on each command rather than set -e.
+#
+# Idempotent on purpose: update-module.d has no applied-once marker, so every
+# step runs again on every update and must tolerate having already run.
+#
+# The volumes mediasoup and freeswitch-sounds are left in place: nothing reads
+# them any more, but removing a volume is not reversible and that is the
+# administrator's call. freeswitch-meetings keeps its name and is NOT orphaned,
+# bbb-web, apps-akka and recordings still mount it as per-meeting scratch.
+#
+
+exec 1>&2
+
+SD_WARNING='<4>'
+
+DEAD_UNITS="freeswitch.service etherpad-app.service bbb-pads-app.service fsesl-akka-app.service"
+DEAD_CONTAINERS="freeswitch etherpad-app bbb-pads-app fsesl-akka-app"
+
+# One stop for all four, not one per unit. Their files are already gone from the
+# new image, so systemd has no ExecStop left to run and falls back to SIGTERM,
+# which conmon ignores: each unit then burns its full 90s TimeoutStopSec before
+# the SIGKILL. Serially that measured 361s of a 526s update. In parallel the
+# whole step is bounded by one timeout instead of four.
+systemctl --user stop ${DEAD_UNITS} 2>/dev/null
+systemctl --user disable ${DEAD_UNITS} 2>/dev/null
+
+# Without this the four keep showing up in --state=failed long after their unit
+# files are gone, and the next administrator reads that as a broken update.
+systemctl --user reset-failed ${DEAD_UNITS} 2>/dev/null
+systemctl --user daemon-reload
+
+# --ignore covers a container that is gone, not one podman cannot stop. systemd
+# SIGKILLs conmon when the stop above times out, and podman then refuses with
+# "conmon exited prematurely". A container left registered costs nothing, and
+# podman clears it on its next run.
+if ! podman rm --ignore -f ${DEAD_CONTAINERS} >/dev/null; then
+    echo "${SD_WARNING}could not remove every dead container, podman will clear them later"
+fi
+
+# Etherpad kept every pad in Redis, not in a volume, so the pads of past meetings
+# survive the update with no reader left: 4.0 stores shared notes in Postgres.
+# Their content is only reachable through the notes.html of a recording made
+# before the update, which this does not touch.
+#
+# Only names no other service could own. session:, group:, groups and
+# sessionstorage: are Etherpad's too, but too generic to delete blind on a Redis
+# that Greenlight and bbb-web also use. Dead keys cost a few kilobytes; deleting
+# a live one costs a meeting.
+for pattern in 'pad:*' 'pad2readonly:*' 'readonly2pad:*' 'globalAuthor:*' \
+               'mapper2author:*' 'mapper2group:*' 'author2sessions:*' \
+               'group2sessions:*' 'ueberDB:*'; do
+    podman exec redis-app sh -c \
+        "redis-cli --scan --pattern '${pattern}' | xargs -r -n 100 redis-cli DEL" \
+        >/dev/null 2>&1
+done
+
+# Settings of services that no longer exist. The sound announcements belonged to
+# FreeSWITCH, the port and listen-address variables to mediasoup.
+python3 - <<'PYEOF'
+import agent
+
+for name in (
+    "SOUNDS_LANGUAGE",
+    "DISABLE_SOUND_MUTED",
+    "DISABLE_SOUND_ALONE",
+    "FS_RTP_MIN_PORT",
+    "FS_RTP_MAX_PORT",
+    "MEDIASOUP_MIN_PORT",
+    "MEDIASOUP_MAX_PORT",
+    "MS_WEBRTC_LISTEN_IPS",
+):
+    agent.unset_env(name)
+PYEOF
+
+exit 0

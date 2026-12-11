@@ -15,7 +15,7 @@
 [Unit]
 Description=Podman recordings-app.service
 BindsTo=bigbluebutton.service
-After=bigbluebutton.service redis-app.service bbb-pads-app.service
+After=bigbluebutton.service redis-app.service bbb-shared-notes-server-app.service
 
 [Service]
 Environment=PODMAN_SYSTEMD_UNIT=%n
@@ -32,7 +32,6 @@ ExecStart=/usr/bin/podman run --conmon-pidfile %t/recordings-app.pid \
     --env=DOMAIN=${TRAEFIK_HOST} \
     --volume bigbluebutton:/var/bigbluebutton:z \
     --volume freeswitch-meetings:/var/freeswitch/meetings:z \
-    --volume mediasoup:/var/mediasoup:z \
     --volume bbb-webrtc-recorder:/var/lib/bbb-webrtc-recorder:z \
     --volume %S/state/overrides/recordings-entrypoint.sh:/recordings-entrypoint.sh:ro,z \
     --volume %S/state/overrides/pod-trust-lib.sh:/pod-trust-lib.sh:ro,z \

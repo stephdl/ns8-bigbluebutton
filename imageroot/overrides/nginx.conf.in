@@ -1,8 +1,11 @@
 # Replaces /etc/nginx/nginx.conf from alangecker/bbb-docker-nginx. Only the two
 # server blocks below differ, both replacing hardcoded compose addresses.
 #
-# Double at-signs are substituted by configure-module, which then asserts none are
-# left -- so never write that marker anywhere, comments included.
+# Replacing the whole file drops anything upstream adds to it, mitigations
+# included. Re-diff against mod/nginx/nginx.conf on every image bump.
+#
+# Double at-signs are substituted by bin/render-overrides, which then asserts none
+# are left -- so never write that marker anywhere, comments included.
 
 user  nginx;
 worker_processes  auto;
@@ -40,7 +43,10 @@ http {
     server {
         # Greenlight reaches the API here over plain HTTP, validating no
         # certificate; anything meant for a browser goes to the public name.
-        listen 48083 http2;
+        listen 48083;
+
+        # Mitigation for nginx2root and possible further http2 bugs
+        http2 off;
 
         location /bigbluebutton/api/join {
             return 301 https://@@TRAEFIK_HOST@@$request_uri;
@@ -61,8 +67,11 @@ http {
         # A faithful stand-in rather than a special case -- the whole site goes to
         # 48087, where Traefik sends it too -- so no per-caller rule is needed.
         # Nothing outside the pod reaches this listener.
-        listen 443 ssl http2;
+        listen 443 ssl;
         server_name @@TRAEFIK_HOST@@;
+
+        # Mitigation for nginx2root and possible further http2 bugs
+        http2 off;
 
         ssl_certificate     /etc/nginx/internal/internal.crt;
         ssl_certificate_key /etc/nginx/internal/internal.key;

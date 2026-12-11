@@ -18,13 +18,12 @@ UNITS=(
     bigbluebutton.service
     postgres-app.service
     redis-app.service
-    # Before its clients, fsesl-akka in the pod and webrtc-sfu on the host.
-    freeswitch.service
-    etherpad-app.service
-    bbb-pads-app.service
+    # Before webrtc-sfu on the host, which signals to it.
+    livekit.service
     bbb-web-app.service
+    # After bbb-web: its entrypoint checks the authorization endpoint.
+    bbb-shared-notes-server-app.service
     apps-akka-app.service
-    fsesl-akka-app.service
     bbb-graphql-actions-app.service
     bbb-graphql-server-app.service
     bbb-graphql-middleware-app.service
@@ -40,8 +39,7 @@ RECORDING_UNITS=(
     bbb-webrtc-recorder.service
 )
 
-# Read, not sourced: MS_WEBRTC_LISTEN_IPS holds JSON with spaces, which bash
-# would try to execute.
+# Read, not sourced: a value with spaces would be executed by bash.
 ENABLE_RECORDING=$(sed -n 's/^ENABLE_RECORDING=//p' "${AGENT_STATE_DIR}/environment" | head -1)
 
 if [ "${ENABLE_RECORDING}" = "true" ]; then

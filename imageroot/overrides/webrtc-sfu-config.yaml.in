@@ -3,7 +3,7 @@
 # Replaces mod/webrtc-sfu/config.yaml from bigbluebutton/docker: every address
 # upstream sets is a compose bridge literal, and this container is on the host.
 #
-# Double at-signs are substituted by configure-module, which then asserts none are
+# Double at-signs are substituted by bin/render-overrides, which then asserts none are
 # left -- so never write that marker anywhere, comments included.
 
 kurento: []
@@ -20,33 +20,25 @@ clientHost: 127.0.0.1
 mcs-host: 127.0.0.1
 mcs-address: 127.0.0.1
 
-freeswitch:
-  # Same network namespace, so stock ports on loopback and no userspace proxy.
-  ip: 127.0.0.1
-  sip_ip: 127.0.0.1
-  port: 5066
-  esl_ip: 127.0.0.1
-  esl_port: 8021
-
 log:
   # trace|debug|info|warn|error
   level: info
   stdout: true
   file: false
 
-mediasoup:
-  dedicatedMediaTypeWorkers:
-    audio: auto
-  workerBalancing:
-    strategy: least-loaded
-
-  worker:
-    # The allocated range, not mediasoup's default. Shared by every worker.
-    rtcMinPort: @@MEDIASOUP_MIN_PORT@@
-    rtcMaxPort: @@MEDIASOUP_MAX_PORT@@
-
-  plainRtp:
-    listenIp:
-      # The SFU<->FreeSWITCH leg never leaves the node.
-      ip: "127.0.0.1"
-      announcedIp: "127.0.0.1"
+livekit:
+  enabled: true
+  # Same network namespace, so loopback and no userspace proxy.
+  host: http://127.0.0.1:@@LIVEKIT_PORT@@
+  bbbDomain: @@TRAEFIK_HOST@@
+  key: bbb
+  # The secret is not here: this file is world readable, and the image maps
+  # livekit.secret to the LIVEKIT_SECRET variable the unit passes from
+  # passwords.env, which takes precedence over the config file anyway.
+  tokenTTL: 14400
+  rtcAgent:
+    enabled: true
+  # Upstream enables this for SIP dial-in, which needs FreeSWITCH and
+  # livekit-sip. The module ships neither.
+  sip:
+    enabled: false

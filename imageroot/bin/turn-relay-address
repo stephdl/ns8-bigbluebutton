@@ -7,7 +7,7 @@
 
 #
 # Print the first given address that is IPv4 and on this host, else exit 1.
-# The relay must reach an address mediasoup announces without a hairpin.
+# The relay must reach an address LiveKit announces without a hairpin.
 #
 
 import ipaddress

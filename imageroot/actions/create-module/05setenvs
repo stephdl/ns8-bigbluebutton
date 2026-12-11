@@ -14,11 +14,15 @@ import sys
 import agent
 
 tcp_start, tcp_end = (int(p) for p in os.environ["TCP_PORTS_RANGE"].split("-"))
-agent.assert_exp(tcp_end - tcp_start + 1 >= 2, "at least 2 TCP ports are required")
+agent.assert_exp(tcp_end - tcp_start + 1 >= 3, "at least 3 TCP ports are required")
 
 # The two ports the pod publishes to the node loopback: nginx for Traefik, and
 # Redis for the host-network containers, the node owning 127.0.0.1:6379 already.
 agent.set_env("NGINX_PORT", str(tcp_start))
 agent.set_env("REDIS_PORT", str(tcp_start + 1))
 
-print(f"Allocated TCP {tcp_start}-{tcp_start + 1}", file=sys.stderr)
+# LiveKit signalling. It runs in the host namespace and binds this itself, so the
+# pod does not publish it: nginx reaches it through the slirp4netns host address.
+agent.set_env("LIVEKIT_PORT", str(tcp_start + 2))
+
+print(f"Allocated TCP {tcp_start}-{tcp_start + 2}", file=sys.stderr)

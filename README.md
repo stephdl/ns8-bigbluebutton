@@ -1,6 +1,6 @@
 # ns8-bigbluebutton
 
-[BigBlueButton](https://bigbluebutton.org/) 3.0 for [NethServer 8](https://github.com/NethServer/ns8-core),
+[BigBlueButton](https://bigbluebutton.org/) 4.0 for [NethServer 8](https://github.com/NethServer/ns8-core),
 ported from the community [bigbluebutton/docker](https://github.com/bigbluebutton/docker)
 compose stack. Run video meetings with audio, cameras, screen sharing, a whiteboard, shared
 notes, polls and recordings, from a browser. [Greenlight](https://github.com/bigbluebutton/greenlight)
@@ -9,22 +9,22 @@ is the front end: users sign in, create rooms and send the link to their guests.
 ```mermaid
 flowchart LR
     B[Browser] -- "HTTPS 443<br/>pages, API, signalling" --> T["Traefik"]
-    B -- "UDP, mediasoup range<br/>audio, video, screen" --> S
+    B -- "UDP, LiveKit range<br/>audio, video, screen" --> L
     B -. "TCP and UDP 3478<br/>only with TURN" .-> E
     subgraph NS8["NS8 node"]
-        T --> P["pod bigbluebutton<br/>nginx, Greenlight, bbb-web,<br/>GraphQL, Etherpad, Redis, PostgreSQL"]
-        S["webrtc-sfu<br/>mediasoup"]
-        F["FreeSWITCH<br/>audio mixer"]
+        T --> P["pod bigbluebutton<br/>nginx, Greenlight, bbb-web,<br/>GraphQL, shared notes, Redis, PostgreSQL"]
+        L["LiveKit<br/>media server"]
+        S["webrtc-sfu<br/>signalling bridge"]
         E["eturnal<br/>TURN, optional"]
-        S --- F
+        S --- L
+        P --- L
         P --- S
-        P --- F
     end
 ```
 
-Seventeen containers run rootless under podman, eighteen with the built-in TURN server. Fourteen
-share one pod behind Traefik. The media servers, FreeSWITCH, the SFU and the recorder, run on
-the host network, because audio and video must not cross a userspace relay.
+Fifteen containers run rootless under podman, sixteen with the built-in TURN server. Twelve
+share one pod behind Traefik. LiveKit, the SFU and the recorder run on the host network, because
+audio and video must not cross a userspace relay.
 
 ## Sponsor
 
@@ -46,7 +46,7 @@ and improve it.
 - [Service topology](docs/service-topology.md): what each systemd unit does, and in which order.
 - [Packaging analysis](docs/packaging-analysis.md): what the port required, with references into
   the upstream sources.
-- [Moving to BigBlueButton 4](docs/bbb4-migration.md): analysis of the next major version.
+- [Moving to BigBlueButton 4](docs/bbb4-migration.md): the analysis behind the move to 4.0.
 
 ## Quick start
 
@@ -61,7 +61,7 @@ The output returns the instance name, for example `bigbluebutton1`. The module d
 public and LAN addresses of the node. Then fill in the Settings page: the host name, Let's
 Encrypt, and check the addresses.
 
-Forward the mediasoup UDP range shown in Settings from your router to the node. Without it,
+Forward the LiveKit UDP range shown in Settings from your router to the node. Without it,
 participants join but get no audio and no video.
 
 Open `https://<host>/` and sign in with the bootstrap account `admin@nethserver.org`, password
@@ -82,9 +82,9 @@ this account.
 ## Testing
 
 The Robot Framework tests in [tests/](tests/) run on a NS8 node. They install the module, check
-the port ranges, the secrets, FreeSWITCH, the sound packs, the subtitles, the TURN server, the
-API with a real meeting, Greenlight, the admission of a participant and the maintenance timer,
-then remove the module.
+the port ranges, the secrets, LiveKit, the subtitles, the TURN server, the API with a real
+meeting, Greenlight, the admission of a participant and the maintenance timer, then remove the
+module.
 
 With `-v SCENARIO:update`, they install the release of the stephdl forge first, then update it
 to the image under test and check that the state survives. The CI runs the `install` scenario
