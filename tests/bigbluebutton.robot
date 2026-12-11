@@ -329,13 +329,14 @@ Greenlight query
 Module state
     [Documentation]    What an update must leave untouched: the secrets (by
     ...                checksum), the configuration, the allocated ports and
-    ...                the digest of the seeded Greenlight admin. The TURN
-    ...                additions are left out: the update adds its secrets and
-    ...                moves to the LiveKit port split on purpose.
+    ...                the digest of the seeded Greenlight admin. What 4.0
+    ...                changes on purpose is left out: the secrets it adds or
+    ...                drops, the LiveKit port split and the sound settings
+    ...                that left with FreeSWITCH.
     ${secrets} =    Execute Command
-    ...    grep -v '^TURN_SECRET=' /home/${module_id}/.config/state/passwords.env | sha256sum
+    ...    grep -E '^(SHARED_SECRET|POSTGRES_PASSWORD|HASURA_GRAPHQL_ADMIN_SECRET|RAILS_SECRET)=' /home/${module_id}/.config/state/passwords.env | sha256sum
     ${config} =    Execute Command
-    ...    api-cli run module/${module_id}/get-configuration | python3 -c 'import json,sys; c=json.load(sys.stdin); [c.pop(k, None) for k in ("turn_enabled", "turn_status", "stun_server", "mediasoup_port_range", "livekit_port_range")]; print(json.dumps(c, sort_keys=True))'
+    ...    api-cli run module/${module_id}/get-configuration | python3 -c 'import json,sys; c=json.load(sys.stdin); [c.pop(k, None) for k in ("turn_enabled", "turn_status", "stun_server", "mediasoup_port_range", "livekit_port_range", "disable_sound_alone", "disable_sound_muted", "sounds_language")]; print(json.dumps(c, sort_keys=True))'
     ${ports} =    Execute Command
     ...    runagent -m ${module_id} env | grep -E '^(NGINX|REDIS)_PORT=' | sort
     ${admin} =    Greenlight query    SELECT password_digest FROM users WHERE email = 'admin@nethserver.org';
