@@ -47,7 +47,7 @@ BBB_IMAGES=(
     "docker.io/alangecker/bbb-docker-recordings:v4.0.3"
     "docker.io/bigbluebutton/greenlight:v3.9.2.1"
     "docker.io/library/postgres:16.16-alpine"
-    "docker.io/library/redis:8.12.1-alpine"
+    "docker.io/library/redis:8.12.2-alpine"
     "ghcr.io/processone/eturnal:1.12.3"
 )
 
