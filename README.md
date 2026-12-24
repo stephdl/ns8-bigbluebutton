@@ -81,6 +81,15 @@ this account.
 
 ## Testing
 
+The unit tests of `detect-addresses` and `render-overrides` need only podman. They run in a
+container for Python 3.11 and 3.13, the versions of the NS8 core, and touch no node:
+
+```sh
+tests/unit/run.sh
+```
+
+The CI runs them before it builds the images.
+
 The Robot Framework tests in [tests/](tests/) run on a NS8 node. They install the module, check
 the port ranges, the secrets, LiveKit, the subtitles, the TURN server, the API with a real
 meeting, Greenlight, the admission of a participant and the maintenance timer, then remove the
