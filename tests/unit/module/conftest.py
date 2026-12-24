@@ -43,3 +43,14 @@ def run_script():
         return runpy.run_path(str(ROOT / "imageroot/bin" / name), run_name="__main__")
 
     return run
+
+
+@pytest.fixture
+def keep_imports():
+    """A script that imports greenlight_db from imageroot/bin must not leave it behind."""
+    path = list(sys.path)
+    modules = set(sys.modules)
+    yield
+    sys.path[:] = path
+    for name in set(sys.modules) - modules:
+        del sys.modules[name]
