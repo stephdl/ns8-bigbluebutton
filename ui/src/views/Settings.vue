@@ -7,511 +7,549 @@
     <cv-row>
       <cv-column class="page-title">
         <h2>{{ $t("settings.title") }}</h2>
+        <div class="title-description">
+          {{ $t("settings.description") }}
+        </div>
+      </cv-column>
+    </cv-row>
+    <cv-row v-if="error.getConfiguration">
+      <cv-column>
+        <NsInlineNotification
+          kind="error"
+          :title="$t('action.get-configuration')"
+          :description="error.getConfiguration"
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
+    <cv-row v-if="error.getStatus">
+      <cv-column>
+        <NsInlineNotification
+          kind="error"
+          :title="$t('action.get-status')"
+          :description="error.getStatus"
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
+    <cv-row v-if="defaultAdminPasswordInUse">
+      <cv-column>
+        <NsInlineNotification
+          kind="warning"
+          :title="$t('settings.default_admin_title')"
+          :description="$t('settings.default_admin_description')"
+          :showCloseButton="false"
+          :actionLabel="configuredHost ? $t('settings.open_bigbluebutton') : ''"
+          @action="goToBigBlueButton"
+        />
       </cv-column>
     </cv-row>
     <cv-row>
       <cv-column>
-        <cv-tile light>
-          <cv-row v-if="error.getConfiguration">
-            <cv-column>
-              <NsInlineNotification
-                kind="error"
-                :title="$t('action.get-configuration')"
-                :description="error.getConfiguration"
-                :showCloseButton="false"
+        <!-- novalidate: the browser check would stop Save before the bar shows the refused fields -->
+        <cv-form
+          novalidate
+          @submit.prevent="configureModule"
+          @mousedown.capture="markPointerPress"
+          @focusin="keepFocusClear"
+          :class="[
+            'settings-form',
+            { 'save-failed': error.configureModule || isSaveRefused },
+          ]"
+        >
+          <cv-tile light class="settings-section">
+            <div class="section-intro">
+              <h3>{{ $t("settings.web_access") }}</h3>
+              <p>{{ $t("settings.web_access_description") }}</p>
+            </div>
+            <div class="section-body">
+              <NsTextInput
+                :label="$t('settings.bigbluebutton_fqdn')"
+                placeholder="bbb.example.org"
+                v-model.trim="host"
+                :helper-text="$t('settings.bigbluebutton_fqdn_tooltip')"
+                :invalid-message="$t(error.host)"
+                :disabled="stillLoading"
+                class="mg-bottom maxwidth"
+                ref="host"
               />
-            </cv-column>
-          </cv-row>
-          <cv-row v-if="error.getStatus">
-            <cv-column>
+              <NsToggle
+                value="letsEncrypt"
+                :label="core.$t('apps_lets_encrypt.request_https_certificate')"
+                v-model="isLetsEncryptEnabled"
+                :disabled="stillLoading"
+                class="mg-bottom"
+                ref="lets_encrypt"
+              >
+                <template #tooltip>
+                  <div class="mg-bottom-sm">
+                    {{ core.$t("apps_lets_encrypt.lets_encrypt_tips") }}
+                  </div>
+                  <div class="mg-bottom-sm">
+                    <cv-link @click="goToCertificates">
+                      {{ core.$t("apps_lets_encrypt.go_to_tls_certificates") }}
+                    </cv-link>
+                  </div>
+                </template>
+                <template slot="text-left">{{
+                  $t("settings.disabled")
+                }}</template>
+                <template slot="text-right">{{
+                  $t("settings.enabled")
+                }}</template>
+              </NsToggle>
               <NsInlineNotification
-                kind="error"
-                :title="$t('action.get-status')"
-                :description="error.getStatus"
-                :showCloseButton="false"
-              />
-            </cv-column>
-          </cv-row>
-          <cv-row v-if="defaultAdminPasswordInUse">
-            <cv-column>
-              <NsInlineNotification
+                v-if="isLetsEncryptCurrentlyEnabled && !isLetsEncryptEnabled"
                 kind="warning"
-                :title="$t('settings.default_admin_title')"
-                :description="$t('settings.default_admin_description')"
+                :title="
+                  core.$t('apps_lets_encrypt.lets_encrypt_disabled_warning')
+                "
+                :description="
+                  core.$t(
+                    'apps_lets_encrypt.lets_encrypt_disabled_warning_description',
+                    {
+                      node: status.node_ui_name
+                        ? status.node_ui_name
+                        : status.node,
+                    }
+                  )
+                "
                 :showCloseButton="false"
-                :actionLabel="host ? $t('settings.open_bigbluebutton') : ''"
-                @action="goToBigBlueButton"
+                class="maxwidth"
               />
-            </cv-column>
-          </cv-row>
-          <cv-form @submit.prevent="configureModule">
-            <NsTextInput
-              :label="$t('settings.bigbluebutton_fqdn')"
-              placeholder="bbb.example.org"
-              v-model.trim="host"
-              class="mg-bottom"
-              :invalid-message="$t(error.host)"
-              :disabled="stillLoading"
-              tooltipAlignment="start"
-              tooltipDirection="right"
-              ref="host"
-            >
-              <template #tooltip>
-                {{ $t("settings.bigbluebutton_fqdn_tooltip") }}
-              </template>
-            </NsTextInput>
-            <NsToggle
-              value="letsEncrypt"
-              :label="core.$t('apps_lets_encrypt.request_https_certificate')"
-              v-model="isLetsEncryptEnabled"
-              :disabled="stillLoading"
-              class="mg-bottom"
-            >
-              <template #tooltip>
-                <div class="mg-bottom-sm">
-                  {{ core.$t("apps_lets_encrypt.lets_encrypt_tips") }}
-                </div>
-                <div class="mg-bottom-sm">
-                  <cv-link @click="goToCertificates">
-                    {{ core.$t("apps_lets_encrypt.go_to_tls_certificates") }}
-                  </cv-link>
-                </div>
-              </template>
-              <template slot="text-left">{{
-                $t("settings.disabled")
-              }}</template>
-              <template slot="text-right">{{
-                $t("settings.enabled")
-              }}</template>
-            </NsToggle>
-            <cv-row
-              v-if="isLetsEncryptCurrentlyEnabled && !isLetsEncryptEnabled"
-            >
-              <cv-column>
-                <NsInlineNotification
-                  kind="warning"
-                  :title="
-                    core.$t('apps_lets_encrypt.lets_encrypt_disabled_warning')
-                  "
-                  :description="
-                    core.$t(
-                      'apps_lets_encrypt.lets_encrypt_disabled_warning_description',
-                      {
-                        node: status.node_ui_name
-                          ? status.node_ui_name
-                          : status.node,
-                      }
-                    )
-                  "
-                  :showCloseButton="false"
-                />
-              </cv-column>
-            </cv-row>
-
-            <NsInlineNotification
-              v-if="!certificateMatchesHost"
-              kind="warning"
-              :title="$t('settings.certificate_mismatch_title')"
-              :description="$t('settings.certificate_mismatch_description')"
-              :showCloseButton="false"
-              class="mg-bottom"
-            />
-
-            <!-- network -->
-            <h4 class="mg-bottom">{{ $t("settings.network") }}</h4>
-            <div class="address-row mg-bottom">
+              <NsInlineNotification
+                v-if="validationErrorDetails.length"
+                kind="error"
+                :title="core.$t('apps_lets_encrypt.cannot_obtain_certificate')"
+                :showCloseButton="false"
+                class="maxwidth"
+                ref="certificateError"
+              >
+                <template #description>
+                  <div class="flex flex-col gap-2">
+                    <div
+                      v-for="(detail, index) in validationErrorDetails"
+                      :key="index"
+                    >
+                      {{ detail }}
+                    </div>
+                  </div>
+                </template>
+              </NsInlineNotification>
+              <NsInlineNotification
+                v-if="!certificateMatchesHost"
+                kind="warning"
+                :title="$t('settings.certificate_mismatch_title')"
+                :description="$t('settings.certificate_mismatch_description')"
+                :showCloseButton="false"
+                class="maxwidth"
+              />
+            </div>
+          </cv-tile>
+          <cv-tile light class="settings-section">
+            <div class="section-intro">
+              <h3>{{ $t("settings.network") }}</h3>
+              <p>{{ $t("settings.network_description") }}</p>
+            </div>
+            <div class="section-body">
               <NsTextInput
                 :label="$t('settings.public_address')"
                 placeholder="203.0.113.10"
                 v-model.trim="publicAddress"
+                :helper-text="$t('settings.public_address_tooltip')"
                 :invalid-message="$t(error.public_address)"
                 :disabled="stillLoading"
-                tooltipAlignment="start"
-                tooltipDirection="right"
+                class="mg-bottom maxwidth"
                 ref="public_address"
-              >
-                <template #tooltip>
-                  {{ $t("settings.public_address_tooltip") }}
-                </template>
-              </NsTextInput>
+              />
+              <NsTextInput
+                :label="$t('settings.private_address')"
+                placeholder="192.168.1.10"
+                v-model.trim="privateAddress"
+                :helper-text="$t('settings.private_address_tooltip')"
+                :invalid-message="$t(error.private_address)"
+                :disabled="stillLoading"
+                class="mg-bottom maxwidth"
+                ref="private_address"
+              />
               <NsButton
+                type="button"
                 kind="tertiary"
-                size="field"
                 :icon="Reset20"
                 :loading="loading.detectAddresses"
                 :disabled="stillLoading"
                 @click="detectAddresses"
-                class="detect-button"
+                class="mg-bottom"
                 >{{ $t("settings.detect_addresses") }}</NsButton
               >
-            </div>
-            <NsTextInput
-              :label="$t('settings.private_address')"
-              placeholder="192.168.1.10"
-              v-model.trim="privateAddress"
-              class="mg-bottom"
-              :invalid-message="$t(error.private_address)"
-              :disabled="stillLoading"
-              tooltipAlignment="start"
-              tooltipDirection="right"
-              ref="private_address"
-            >
-              <template #tooltip>
-                {{ $t("settings.private_address_tooltip") }}
-              </template>
-            </NsTextInput>
-            <NsInlineNotification
-              v-if="error.detectAddresses"
-              kind="error"
-              :title="$t('action.detect-addresses')"
-              :description="error.detectAddresses"
-              :showCloseButton="false"
-              class="mg-bottom"
-            />
-            <NsToggle
-              value="turnEnabled"
-              :label="$t('settings.turn_enabled')"
-              v-model="isTurnEnabled"
-              :disabled="stillLoading"
-              class="mg-bottom"
-              ref="turn_enabled"
-            >
-              <template #tooltip>
-                {{ $t("settings.turn_enabled_tooltip") }}
-              </template>
-              <template slot="text-left">{{
-                $t("settings.disabled")
-              }}</template>
-              <template slot="text-right">{{
-                $t("settings.enabled")
-              }}</template>
-            </NsToggle>
-            <NsInlineNotification
-              v-if="error.turn_enabled"
-              kind="error"
-              :title="$t('settings.turn_enabled')"
-              :description="error.turn_enabled"
-              :showCloseButton="false"
-              class="mg-bottom"
-            />
-            <!-- The module opens this node's firewall, but not a router in front. -->
-            <NsInlineNotification
-              v-if="livekitPortRange"
-              kind="info"
-              :title="$t('settings.edge_ports_title')"
-              :showCloseButton="false"
-              class="mg-bottom"
-            >
-              <template slot="description">
-                <p>{{ $t("settings.edge_ports_description") }}</p>
-                <ul class="port-list">
-                  <li>
-                    {{ $t("settings.edge_ports_web") }}
-                  </li>
-                  <li>
-                    {{
-                      $t("settings.edge_ports_media", {
-                        range: livekitPortRange,
-                      })
-                    }}
-                  </li>
-                  <li v-if="isTurnEnabled">
-                    {{ $t("settings.edge_ports_turn") }}
-                  </li>
-                </ul>
-              </template>
-            </NsInlineNotification>
-
-            <!-- advanced options -->
-            <cv-accordion ref="accordion" class="maxwidth mg-bottom">
-              <cv-accordion-item :open="toggleAccordion[0]">
-                <template slot="title">{{ $t("settings.advanced") }}</template>
-                <template slot="content">
-                  <!-- recording -->
-                  <h4 class="mg-bottom">{{ $t("settings.recording") }}</h4>
-                  <NsToggle
-                    value="enableRecording"
-                    :label="$t('settings.enable_recording')"
-                    v-model="isRecordingEnabled"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.enable_recording_tooltip") }}
-                    </template>
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
-                  <template v-if="isRecordingEnabled">
-                    <NsSlider
-                      :label="$t('settings.recording_max_age_days')"
-                      min="1"
-                      max="180"
-                      step="1"
-                      minLabel=""
-                      maxLabel=""
-                      v-model="recordingSliderValue"
-                      :disabled="stillLoading"
-                      :unitLabel="$t('settings.days')"
-                      :showUnlimited="true"
-                      :isUnlimited="recordingMaxAgeDays === 0"
-                      :limitedLabel="$t('settings.retention_limited')"
-                      :unlimitedLabel="$t('settings.retention_unlimited')"
-                      @unlimited="onRecordingRetentionUnlimited"
-                      class="mg-bottom"
-                    />
-                  </template>
-
-                  <!-- what a meeting is allowed to do -->
-                  <h4 class="mg-bottom">{{ $t("settings.features") }}</h4>
-                  <NsToggle
-                    value="enableLearningDashboard"
-                    :label="$t('settings.enable_learning_dashboard')"
-                    v-model="isLearningDashboardEnabled"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.enable_learning_dashboard_tooltip") }}
-                    </template>
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
-                  <template v-if="isLearningDashboardEnabled">
-                    <NsSlider
-                      :label="$t('settings.learning_dashboard_max_age_days')"
-                      min="1"
-                      max="180"
-                      step="1"
-                      minLabel=""
-                      maxLabel=""
-                      v-model="retentionSliderValue"
-                      :disabled="stillLoading"
-                      :unitLabel="$t('settings.days')"
-                      :showUnlimited="true"
-                      :isUnlimited="learningDashboardMaxAgeDays === 0"
-                      :limitedLabel="$t('settings.retention_limited')"
-                      :unlimitedLabel="$t('settings.retention_unlimited')"
-                      @unlimited="onRetentionUnlimited"
-                      class="mg-bottom"
-                    />
-                  </template>
-                  <NsToggle
-                    value="enableExternalVideos"
-                    :label="$t('settings.enable_external_videos')"
-                    v-model="areExternalVideosEnabled"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.enable_external_videos_tooltip") }}
-                    </template>
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
-                  <NsToggle
-                    value="enableBreakoutRooms"
-                    :label="$t('settings.enable_breakout_rooms')"
-                    v-model="areBreakoutRoomsEnabled"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.enable_breakout_rooms_tooltip") }}
-                    </template>
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
-                  <NsToggle
-                    value="showPresentationOnJoin"
-                    :label="$t('settings.show_presentation_on_join')"
-                    v-model="isPresentationShownOnJoin"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.show_presentation_on_join_tooltip") }}
-                    </template>
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
-                  <NsToggle
-                    value="enableAudioCaptions"
-                    :label="$t('settings.enable_audio_captions')"
-                    v-model="areAudioCaptionsEnabled"
-                    :disabled="stillLoading"
-                    class="mg-bottom"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.enable_audio_captions_tooltip") }}
-                    </template>
-                    <template slot="text-left">{{
-                      $t("settings.disabled")
-                    }}</template>
-                    <template slot="text-right">{{
-                      $t("settings.enabled")
-                    }}</template>
-                  </NsToggle>
-                  <template v-if="areAudioCaptionsEnabled">
-                    <NsInlineNotification
-                      kind="warning"
-                      :title="$t('settings.audio_captions_warning')"
-                      :description="
-                        $t('settings.audio_captions_warning_description')
-                      "
-                      :showCloseButton="false"
-                      class="mg-bottom"
-                    />
-                    <NsComboBox
-                      v-model="audioCaptionsLanguage"
-                      :options="audioCaptionsLanguageOptions"
-                      :label="$t('settings.audio_captions_language')"
-                      :title="$t('settings.audio_captions_language')"
-                      :helper-text="
-                        $t('settings.audio_captions_language_helper')
-                      "
-                      :disabled="stillLoading"
-                      :acceptUserInput="false"
-                      tooltipAlignment="start"
-                      tooltipDirection="right"
-                      class="mg-bottom"
-                      ref="audio_captions_language"
-                    >
-                      <template #tooltip>
-                        {{ $t("settings.audio_captions_language_tooltip") }}
-                      </template>
-                    </NsComboBox>
-                  </template>
-
-                  <h4 class="mg-bottom">{{ $t("settings.welcome") }}</h4>
-                  <NsTextInput
-                    :label="$t('settings.welcome_message')"
-                    v-model.trim="welcomeMessage"
-                    class="mg-bottom"
-                    :disabled="stillLoading"
-                    tooltipAlignment="start"
-                    tooltipDirection="right"
-                    ref="welcome_message"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.welcome_message_tooltip") }}
-                    </template>
-                  </NsTextInput>
-                  <NsTextInput
-                    :label="$t('settings.welcome_footer')"
-                    v-model.trim="welcomeFooter"
-                    class="mg-bottom"
-                    :disabled="stillLoading"
-                    tooltipAlignment="start"
-                    tooltipDirection="right"
-                    ref="welcome_footer"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.welcome_footer_tooltip") }}
-                    </template>
-                  </NsTextInput>
-
-                  <!-- NAT traversal -->
-                  <h4 class="mg-bottom">{{ $t("settings.nat_traversal") }}</h4>
-                  <NsTextInput
-                    :label="$t('settings.turn_ext_server')"
-                    placeholder="turns:turn.example.org:443?transport=tcp"
-                    v-model.trim="turnExtServer"
-                    class="mg-bottom"
-                    :invalid-message="$t(error.turn_ext_server)"
-                    :disabled="stillLoading"
-                    tooltipAlignment="start"
-                    tooltipDirection="right"
-                    ref="turn_ext_server"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.turn_ext_server_tooltip") }}
-                    </template>
-                  </NsTextInput>
-                  <NsTextInput
-                    type="password"
-                    :label="$t('settings.turn_ext_secret')"
-                    v-model.trim="turnExtSecret"
-                    class="mg-bottom"
-                    :invalid-message="$t(error.turn_ext_secret)"
-                    :helper-text="
-                      turnExtSecretSet
-                        ? $t('settings.turn_ext_secret_stored')
-                        : $t('settings.turn_ext_secret_absent')
-                    "
-                    :disabled="stillLoading"
-                    tooltipAlignment="start"
-                    tooltipDirection="right"
-                    ref="turn_ext_secret"
-                  >
-                    <template #tooltip>
-                      {{ $t("settings.turn_ext_secret_tooltip") }}
-                    </template>
-                  </NsTextInput>
+              <NsInlineNotification
+                v-if="error.detectAddresses"
+                kind="error"
+                :title="$t('action.detect-addresses')"
+                :description="error.detectAddresses"
+                :showCloseButton="false"
+                class="maxwidth"
+              />
+              <!-- The module opens this node's firewall, but not a router in front. -->
+              <NsInlineNotification
+                v-if="livekitPortRange"
+                kind="info"
+                :title="$t('settings.edge_ports_title')"
+                :showCloseButton="false"
+                class="maxwidth"
+              >
+                <template slot="description">
+                  <p>{{ $t("settings.edge_ports_description") }}</p>
+                  <ul class="port-list">
+                    <li>
+                      {{ $t("settings.edge_ports_web") }}
+                    </li>
+                    <li>
+                      {{
+                        $t("settings.edge_ports_media", {
+                          range: livekitPortRange,
+                        })
+                      }}
+                    </li>
+                    <li v-if="isTurnEnabled">
+                      {{ $t("settings.edge_ports_turn") }}
+                    </li>
+                  </ul>
                 </template>
-              </cv-accordion-item>
-            </cv-accordion>
-            <cv-row v-if="error.configureModule">
-              <cv-column>
+              </NsInlineNotification>
+            </div>
+          </cv-tile>
+          <cv-tile light class="settings-section">
+            <div class="section-intro">
+              <h3>{{ $t("settings.nat_traversal") }}</h3>
+              <p>{{ $t("settings.nat_traversal_description") }}</p>
+            </div>
+            <div class="section-body">
+              <div class="mg-bottom maxwidth">
+                <NsToggle
+                  value="turnEnabled"
+                  :label="$t('settings.turn_enabled')"
+                  v-model="isTurnEnabled"
+                  :disabled="stillLoading"
+                  :formItem="false"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.turn_enabled_tooltip") }}
+                </div>
+              </div>
+              <NsInlineNotification
+                v-if="error.turn_enabled"
+                kind="error"
+                :title="$t('settings.turn_enabled')"
+                :description="$t(error.turn_enabled)"
+                :showCloseButton="false"
+                class="maxwidth"
+                ref="turn_enabled"
+              />
+              <NsTextInput
+                :label="$t('settings.turn_ext_server')"
+                placeholder="turns:turn.example.org:443?transport=tcp"
+                v-model.trim="turnExtServer"
+                :helper-text="$t('settings.turn_ext_server_tooltip')"
+                :invalid-message="$t(error.turn_ext_server)"
+                :disabled="stillLoading"
+                class="mg-bottom maxwidth"
+                ref="turn_ext_server"
+              />
+              <NsTextInput
+                type="password"
+                :label="$t('settings.turn_ext_secret')"
+                v-model.trim="turnExtSecret"
+                :helper-text="
+                  turnExtSecretSet
+                    ? $t('settings.turn_ext_secret_stored')
+                    : $t('settings.turn_ext_secret_absent')
+                "
+                :invalid-message="$t(error.turn_ext_secret)"
+                :disabled="stillLoading"
+                tooltipAlignment="start"
+                tooltipDirection="right"
+                class="mg-bottom maxwidth"
+                ref="turn_ext_secret"
+              >
+                <template #tooltip>
+                  {{ $t("settings.turn_ext_secret_tooltip") }}
+                </template>
+              </NsTextInput>
+            </div>
+          </cv-tile>
+          <cv-tile light class="settings-section">
+            <div class="section-intro">
+              <h3>{{ $t("settings.recording") }}</h3>
+              <p>{{ $t("settings.recording_description") }}</p>
+            </div>
+            <div class="section-body">
+              <div class="mg-bottom maxwidth">
+                <NsToggle
+                  value="enableRecording"
+                  :label="$t('settings.enable_recording')"
+                  v-model="isRecordingEnabled"
+                  :disabled="stillLoading"
+                  :formItem="false"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.enable_recording_tooltip") }}
+                </div>
+              </div>
+              <!-- NsSlider reads invalidMessage only when it renders: the key re-renders it on a new error -->
+              <NsSlider
+                v-if="isRecordingEnabled"
+                :label="$t('settings.recording_max_age_days')"
+                min="1"
+                max="180"
+                step="1"
+                minLabel=""
+                maxLabel=""
+                v-model="recordingMaxAgeDays"
+                :unitLabel="$t('settings.days')"
+                :showUnlimited="true"
+                :isUnlimited="isRecordingUnlimited"
+                :limitedLabel="$t('settings.retention_limited')"
+                :unlimitedLabel="$t('settings.retention_unlimited')"
+                @unlimited="isRecordingUnlimited = $event"
+                :invalidMessage="$t(error.recording_max_age_days)"
+                :key="'recording_max_age_days-' + error.recording_max_age_days"
+                :disabled="stillLoading"
+                class="mg-bottom"
+                ref="recording_max_age_days"
+              />
+            </div>
+          </cv-tile>
+          <cv-tile light class="settings-section">
+            <div class="section-intro">
+              <h3>{{ $t("settings.features") }}</h3>
+              <p>{{ $t("settings.features_description") }}</p>
+            </div>
+            <div class="section-body">
+              <div class="mg-bottom maxwidth">
+                <NsToggle
+                  value="enableLearningDashboard"
+                  :label="$t('settings.enable_learning_dashboard')"
+                  v-model="isLearningDashboardEnabled"
+                  :disabled="stillLoading"
+                  :formItem="false"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.enable_learning_dashboard_tooltip") }}
+                </div>
+              </div>
+              <!-- NsSlider reads invalidMessage only when it renders: the key re-renders it on a new error -->
+              <NsSlider
+                v-if="isLearningDashboardEnabled"
+                :label="$t('settings.learning_dashboard_max_age_days')"
+                min="1"
+                max="180"
+                step="1"
+                minLabel=""
+                maxLabel=""
+                v-model="learningDashboardMaxAgeDays"
+                :unitLabel="$t('settings.days')"
+                :showUnlimited="true"
+                :isUnlimited="isLearningDashboardUnlimited"
+                :limitedLabel="$t('settings.retention_limited')"
+                :unlimitedLabel="$t('settings.retention_unlimited')"
+                @unlimited="isLearningDashboardUnlimited = $event"
+                :invalidMessage="$t(error.learning_dashboard_max_age_days)"
+                :key="
+                  'learning_dashboard_max_age_days-' +
+                  error.learning_dashboard_max_age_days
+                "
+                :disabled="stillLoading"
+                class="mg-bottom"
+                ref="learning_dashboard_max_age_days"
+              />
+              <div class="mg-bottom maxwidth">
+                <NsToggle
+                  value="enableExternalVideos"
+                  :label="$t('settings.enable_external_videos')"
+                  v-model="areExternalVideosEnabled"
+                  :disabled="stillLoading"
+                  :formItem="false"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.enable_external_videos_tooltip") }}
+                </div>
+              </div>
+              <div class="mg-bottom maxwidth">
+                <NsToggle
+                  value="enableBreakoutRooms"
+                  :label="$t('settings.enable_breakout_rooms')"
+                  v-model="areBreakoutRoomsEnabled"
+                  :disabled="stillLoading"
+                  :formItem="false"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.enable_breakout_rooms_tooltip") }}
+                </div>
+              </div>
+              <div class="mg-bottom maxwidth">
+                <NsToggle
+                  value="showPresentationOnJoin"
+                  :label="$t('settings.show_presentation_on_join')"
+                  v-model="isPresentationShownOnJoin"
+                  :disabled="stillLoading"
+                  :formItem="false"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.show_presentation_on_join_tooltip") }}
+                </div>
+              </div>
+            </div>
+          </cv-tile>
+          <cv-tile light class="settings-section">
+            <div class="section-intro">
+              <h3>{{ $t("settings.subtitles") }}</h3>
+              <p>{{ $t("settings.subtitles_description") }}</p>
+            </div>
+            <div class="section-body">
+              <div class="mg-bottom maxwidth">
+                <NsToggle
+                  value="enableAudioCaptions"
+                  :label="$t('settings.enable_audio_captions')"
+                  v-model="areAudioCaptionsEnabled"
+                  :disabled="stillLoading"
+                  :formItem="false"
+                >
+                  <template slot="text-left">{{
+                    $t("settings.disabled")
+                  }}</template>
+                  <template slot="text-right">{{
+                    $t("settings.enabled")
+                  }}</template>
+                </NsToggle>
+                <div class="bx--form__helper-text">
+                  {{ $t("settings.enable_audio_captions_tooltip") }}
+                </div>
+              </div>
+              <template v-if="areAudioCaptionsEnabled">
                 <NsInlineNotification
-                  kind="error"
-                  :title="$t('action.configure-module')"
-                  :description="error.configureModule"
-                  :showCloseButton="false"
-                />
-              </cv-column>
-            </cv-row>
-            <cv-row v-if="validationErrorDetails.length">
-              <cv-column>
-                <NsInlineNotification
-                  kind="error"
-                  :title="
-                    core.$t('apps_lets_encrypt.cannot_obtain_certificate')
+                  kind="warning"
+                  :title="$t('settings.audio_captions_warning')"
+                  :description="
+                    $t('settings.audio_captions_warning_description')
                   "
                   :showCloseButton="false"
+                  class="maxwidth"
+                />
+                <NsComboBox
+                  v-model="audioCaptionsLanguage"
+                  :options="audioCaptionsLanguageOptions"
+                  :label="$t('settings.audio_captions_language')"
+                  :title="$t('settings.audio_captions_language')"
+                  :helper-text="$t('settings.audio_captions_language_helper')"
+                  :invalid-message="$t(error.audio_captions_language)"
+                  :disabled="stillLoading"
+                  :acceptUserInput="false"
+                  tooltipAlignment="start"
+                  tooltipDirection="right"
+                  class="mg-bottom maxwidth"
+                  ref="audio_captions_language"
                 >
-                  <template #description>
-                    <div class="flex flex-col gap-2">
-                      <div
-                        v-for="(detail, index) in validationErrorDetails"
-                        :key="index"
-                      >
-                        {{ detail }}
-                      </div>
-                    </div>
+                  <template #tooltip>
+                    {{ $t("settings.audio_captions_language_tooltip") }}
                   </template>
-                </NsInlineNotification>
-              </cv-column>
-            </cv-row>
+                </NsComboBox>
+              </template>
+            </div>
+          </cv-tile>
+          <cv-tile light class="settings-section">
+            <div class="section-intro">
+              <h3>{{ $t("settings.welcome") }}</h3>
+              <p>{{ $t("settings.welcome_description") }}</p>
+            </div>
+            <div class="section-body">
+              <NsTextInput
+                :label="$t('settings.welcome_message')"
+                v-model.trim="welcomeMessage"
+                :helper-text="$t('settings.welcome_message_tooltip')"
+                :disabled="stillLoading"
+                class="mg-bottom maxwidth"
+                ref="welcome_message"
+              />
+              <NsTextInput
+                :label="$t('settings.welcome_footer')"
+                v-model.trim="welcomeFooter"
+                :helper-text="$t('settings.welcome_footer_tooltip')"
+                :disabled="stillLoading"
+                class="mg-bottom maxwidth"
+                ref="welcome_footer"
+              />
+            </div>
+          </cv-tile>
+          <!-- Sticky stops at its parent: keep the bar a child of the form -->
+          <div ref="saveBar" class="save-bar">
+            <NsInlineNotification
+              v-if="isSaveRefused"
+              kind="error"
+              :title="$t('error.validation_error')"
+              :description="refusedFields.join(', ')"
+              :showCloseButton="false"
+              class="save-error"
+            />
+            <NsInlineNotification
+              v-if="error.configureModule"
+              kind="error"
+              :title="$t('action.configure-module')"
+              :description="error.configureModule"
+              :showCloseButton="false"
+              class="save-error"
+            />
             <NsButton
               kind="primary"
               :icon="Save20"
               :loading="loading.configureModule"
-              :disabled="stillLoading"
+              :disabled="stillLoading || !isConfigLoaded"
               >{{ $t("settings.save") }}</NsButton
             >
-          </cv-form>
-        </cv-tile>
+          </div>
+        </cv-form>
       </cv-column>
     </cv-row>
   </cv-grid>
@@ -548,6 +586,22 @@ const AUDIO_CAPTIONS_LANGUAGES = [
   "zh-CN",
 ];
 
+const MAX_RETENTION_DAYS = 180;
+
+// The fields that can be refused, in the order of the page, with their label
+const FIELD_LABELS = {
+  host: "settings.bigbluebutton_fqdn",
+  lets_encrypt: "apps_lets_encrypt.request_https_certificate",
+  public_address: "settings.public_address",
+  private_address: "settings.private_address",
+  turn_enabled: "settings.turn_enabled",
+  turn_ext_server: "settings.turn_ext_server",
+  turn_ext_secret: "settings.turn_ext_secret",
+  recording_max_age_days: "settings.recording_max_age_days",
+  learning_dashboard_max_age_days: "settings.learning_dashboard_max_age_days",
+  audio_captions_language: "settings.audio_captions_language",
+};
+
 export default {
   name: "Settings",
   mixins: [
@@ -568,8 +622,12 @@ export default {
       status: {},
       validationErrorDetails: [],
       urlCheckInterval: null,
-      toggleAccordion: [false],
+      isConfigLoaded: false,
+      isSaveRefused: false,
+      refusedFields: [],
+      pointerPress: false,
       host: "",
+      configuredHost: "",
       isLetsEncryptEnabled: false,
       isLetsEncryptCurrentlyEnabled: false,
       publicAddress: "",
@@ -591,10 +649,11 @@ export default {
       // The field is blanked on purpose to make NsComboBox render a label, so
       // the configured value has to survive somewhere else.
       audioCaptionsLanguageStored: "browserLanguage",
-      learningDashboardMaxAgeDays: 0,
-      retentionSliderValue: "7",
-      recordingMaxAgeDays: 0,
-      recordingSliderValue: "7",
+      // the sliders hold strings, and keep a value while "forever" is selected
+      learningDashboardMaxAgeDays: "7",
+      isLearningDashboardUnlimited: true,
+      recordingMaxAgeDays: "7",
+      isRecordingUnlimited: true,
       welcomeMessage: "",
       welcomeFooter: "",
       loading: {
@@ -615,6 +674,8 @@ export default {
         turn_enabled: "",
         turn_ext_server: "",
         turn_ext_secret: "",
+        recording_max_age_days: "",
+        learning_dashboard_max_age_days: "",
         audio_captions_language: "",
       },
     };
@@ -622,10 +683,10 @@ export default {
   computed: {
     ...mapState(["instanceName", "core", "appName"]),
     stillLoading() {
+      // Not getStatus: a disabled NsSlider drops the value set by the configuration
       return (
         this.loading.getConfiguration ||
         this.loading.configureModule ||
-        this.loading.getStatus ||
         this.loading.detectAddresses
       );
     },
@@ -653,17 +714,6 @@ export default {
         this.audioCaptionsLanguageStored = language;
       }
     },
-    // Dragging counts only while "limited" is selected.
-    retentionSliderValue(value) {
-      if (this.learningDashboardMaxAgeDays !== 0) {
-        this.learningDashboardMaxAgeDays = Number(value);
-      }
-    },
-    recordingSliderValue(value) {
-      if (this.recordingMaxAgeDays !== 0) {
-        this.recordingMaxAgeDays = Number(value);
-      }
-    },
   },
   created() {
     this.getConfiguration();
@@ -684,7 +734,7 @@ export default {
       this.core.$router.push("/settings/tls-certificates");
     },
     goToBigBlueButton() {
-      window.open(`https://${this.host}`, "_blank");
+      window.open(`https://${this.configuredHost}`, "_blank");
     },
     async getStatus() {
       this.loading.getStatus = true;
@@ -725,16 +775,6 @@ export default {
     getStatusCompleted(taskContext, taskResult) {
       this.status = taskResult.output;
       this.loading.getStatus = false;
-    },
-    onRetentionUnlimited(isUnlimited) {
-      this.learningDashboardMaxAgeDays = isUnlimited
-        ? 0
-        : Number(this.retentionSliderValue);
-    },
-    onRecordingRetentionUnlimited(isUnlimited) {
-      this.recordingMaxAgeDays = isUnlimited
-        ? 0
-        : Number(this.recordingSliderValue);
     },
     async detectAddresses() {
       this.loading.detectAddresses = true;
@@ -792,6 +832,7 @@ export default {
     },
     async getConfiguration() {
       this.loading.getConfiguration = true;
+      this.isConfigLoaded = false;
       this.error.getConfiguration = "";
       const taskAction = "get-configuration";
       const eventId = this.getUuid();
@@ -832,6 +873,7 @@ export default {
     getConfigurationCompleted(taskContext, taskResult) {
       const config = taskResult.output;
       this.host = config.host;
+      this.configuredHost = config.host;
       this.isLetsEncryptEnabled = config.lets_encrypt;
       this.isLetsEncryptCurrentlyEnabled = config.lets_encrypt;
       this.publicAddress = config.public_address;
@@ -852,19 +894,22 @@ export default {
       this.areAudioCaptionsEnabled = config.enable_audio_captions;
       this.audioCaptionsLanguageStored = config.audio_captions_language;
       this.showCaptionsLanguageLabel();
-      this.learningDashboardMaxAgeDays = config.learning_dashboard_max_age_days;
-      // 0 is the unlimited radio, so the slider keeps the last limited value.
-      this.retentionSliderValue = String(
+      this.isLearningDashboardUnlimited =
+        config.learning_dashboard_max_age_days === 0;
+      this.learningDashboardMaxAgeDays = String(
         config.learning_dashboard_max_age_days || 7
       );
-      this.recordingMaxAgeDays = config.recording_max_age_days;
-      // 0 is the unlimited radio, so the slider keeps the last limited value.
-      this.recordingSliderValue = String(config.recording_max_age_days || 7);
+      this.isRecordingUnlimited = config.recording_max_age_days === 0;
+      this.recordingMaxAgeDays = String(config.recording_max_age_days || 7);
       this.welcomeMessage = config.welcome_message;
       this.welcomeFooter = config.welcome_footer;
 
+      this.isConfigLoaded = true;
       this.loading.getConfiguration = false;
-      this.focusElement("host");
+      // A reload after a save must not jump back to the top of the page
+      if (!config.host) {
+        this.focusElement("host");
+      }
     },
     // Brackets make the URL parser an IPv6 parser; a zone index is rejected, which
     // is what LiveKit wants.
@@ -895,14 +940,13 @@ export default {
     validateConfigureModule() {
       this.clearErrors(this);
       this.validationErrorDetails = [];
+      this.isSaveRefused = false;
+      this.refusedFields = [];
+      const refused = [];
 
-      let isValidationOk = true;
       const fail = (field, message) => {
         this.error[field] = message;
-        if (isValidationOk) {
-          this.focusElement(field);
-        }
-        isValidationOk = false;
+        refused.push(field);
       };
 
       if (!this.host) {
@@ -923,28 +967,149 @@ export default {
       if (this.turnExtServer && !this.turnExtSecret && !this.turnExtSecretSet) {
         fail("turn_ext_secret", "common.required");
       }
-      return isValidationOk;
+      if (
+        this.isRecordingEnabled &&
+        !this.isRecordingUnlimited &&
+        !this.isRetention(this.recordingMaxAgeDays)
+      ) {
+        fail("recording_max_age_days", "settings.retention_invalid");
+      }
+      if (
+        this.isLearningDashboardEnabled &&
+        !this.isLearningDashboardUnlimited &&
+        !this.isRetention(this.learningDashboardMaxAgeDays)
+      ) {
+        fail("learning_dashboard_max_age_days", "settings.retention_invalid");
+      }
+      if (!refused.length) {
+        return true;
+      }
+      this.showRefusedFields(refused);
+      return false;
+    },
+    isRetention(days) {
+      return /^[1-9][0-9]*$/.test(days) && Number(days) <= MAX_RETENTION_DAYS;
+    },
+    retentionDays(isUnlimited, days) {
+      // An invalid number gets here only when its slider is hidden: keep everything
+      return isUnlimited || !this.isRetention(days) ? 0 : Number(days);
     },
     configureModuleValidationFailed(validationErrors) {
       this.loading.configureModule = false;
-      let focusAlreadySet = false;
+      const refused = [];
+      const others = [];
       for (const validationError of validationErrors) {
-        const param = validationError.parameter;
         if (validationError.details) {
+          // Only the certificate request has details, shown under its switch
           this.validationErrorDetails = validationError.details
             .split("\n")
             .filter((detail) => detail.trim() !== "");
+          refused.push("lets_encrypt");
+          continue;
+        }
+        const param = validationError.parameter;
+        let message = "settings." + validationError.error;
+        if (!this.$te(message, "en")) {
+          message = "error.validation_error";
+        }
+        if (this.hasErrorPlace(param)) {
+          this.error[param] = message;
+          refused.push(param);
+        } else if (FIELD_LABELS[param]) {
+          others.push(`${this.fieldLabel(param)}: ${this.$t(message)}`);
         } else {
-          this.error[param] = this.$t("settings." + validationError.error);
-          if (!focusAlreadySet) {
-            this.focusElement(param);
-            focusAlreadySet = true;
+          others.push(this.$t(message));
+        }
+      }
+      this.showRefusedFields(refused, others);
+    },
+    // Whether the page can show a message next to this field right now
+    hasErrorPlace(name) {
+      if (name === "lets_encrypt") {
+        return false;
+      }
+      if (name === "recording_max_age_days") {
+        return this.isRecordingEnabled;
+      }
+      if (name === "learning_dashboard_max_age_days") {
+        return this.isLearningDashboardEnabled;
+      }
+      if (name === "audio_captions_language") {
+        return this.areAudioCaptionsEnabled;
+      }
+      return name in FIELD_LABELS;
+    },
+    fieldLabel(name) {
+      const key = FIELD_LABELS[name];
+      return name === "lets_encrypt" ? this.core.$t(key) : this.$t(key);
+    },
+    // Name the refused fields in the bar: they can be out of the screen
+    showRefusedFields(names, others = []) {
+      const refused = Object.keys(FIELD_LABELS).filter((name) =>
+        names.includes(name)
+      );
+      this.isSaveRefused = true;
+      this.refusedFields = refused.map(this.fieldLabel).concat(others);
+      if (refused.length) {
+        this.goToField(refused[0]);
+      }
+    },
+    goToField(name) {
+      // Not nextTick: some components render their message one update later
+      setTimeout(() => {
+        if (name === "lets_encrypt") {
+          this.$refs.certificateError.$el.scrollIntoView({ block: "center" });
+        } else if (name === "turn_enabled") {
+          this.$refs.turn_enabled.$el.scrollIntoView({ block: "center" });
+        } else {
+          const component = this.$refs[name];
+          component.focus();
+          if (component.$el.contains(document.activeElement)) {
+            // An already focused field gets no focus event
+            this.showAboveSaveBar(document.activeElement);
+          } else {
+            // A locked field cannot take the focus
+            component.$el.scrollIntoView({ block: "center" });
           }
         }
+      });
+    },
+    // The focus of a press comes in the same task as its mouse down
+    markPointerPress(event) {
+      // A tap on Save must not stop the scroll to the refused field
+      if (this.$refs.saveBar.contains(event.target)) {
+        return;
+      }
+      this.pointerPress = true;
+      setTimeout(() => {
+        this.pointerPress = false;
+      }, 0);
+    },
+    // The browser takes a field under the bar as visible and does not scroll to it.
+    // A press must not scroll: the page would move before the release and the click would be lost
+    keepFocusClear(event) {
+      const bar = this.$refs.saveBar;
+      if (this.pointerPress || !bar || bar.contains(event.target)) {
+        return;
+      }
+      this.showAboveSaveBar(event.target);
+    },
+    showAboveSaveBar(field) {
+      // The error text under the field needs about 4rem
+      const bottom = field.getBoundingClientRect().bottom + 64;
+      if (bottom <= this.$refs.saveBar.getBoundingClientRect().top) {
+        return;
+      }
+      // Unlike the focus itself, this honours scroll-margin-bottom
+      field.scrollIntoView({ block: "nearest" });
+      // A field taller than the free space keeps its top in view
+      if (field.getBoundingClientRect().top < 0) {
+        field.scrollIntoView({ block: "start" });
       }
     },
     async configureModule() {
-      if (!this.validateConfigureModule()) {
+      // Without the configuration a save would write the default values
+      if (!this.isConfigLoaded || !this.validateConfigureModule()) {
         return;
       }
 
@@ -984,8 +1149,14 @@ export default {
             show_presentation_on_join: this.isPresentationShownOnJoin,
             enable_audio_captions: this.areAudioCaptionsEnabled,
             audio_captions_language: this.audioCaptionsLanguageStored,
-            learning_dashboard_max_age_days: this.learningDashboardMaxAgeDays,
-            recording_max_age_days: this.recordingMaxAgeDays,
+            learning_dashboard_max_age_days: this.retentionDays(
+              this.isLearningDashboardUnlimited,
+              this.learningDashboardMaxAgeDays
+            ),
+            recording_max_age_days: this.retentionDays(
+              this.isRecordingUnlimited,
+              this.recordingMaxAgeDays
+            ),
             welcome_message: this.welcomeMessage,
             welcome_footer: this.welcomeFooter,
           },
@@ -1026,11 +1197,6 @@ export default {
   margin-bottom: $spacing-06;
 }
 
-.subtle {
-  color: $text-02;
-  margin-bottom: $spacing-05;
-}
-
 .maxwidth {
   max-width: 38rem;
 }
@@ -1040,21 +1206,105 @@ export default {
   margin-left: $spacing-05;
 }
 
-.address-row {
+.settings-form {
+  margin-bottom: 0;
+}
+
+.settings-section {
   display: flex;
-  align-items: flex-start;
+  gap: $spacing-09;
+  margin-bottom: $spacing-07;
+  padding: $spacing-07;
+}
+
+.section-intro {
+  // Same width in every tile: a long title wraps instead of widening the column
+  flex: 0 0 15rem;
+  min-width: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
+
+  h3 {
+    margin-bottom: $spacing-03;
+  }
+
+  p {
+    color: $text-02;
+  }
+}
+
+.section-body {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+// Sticky stops at its parent, so the bar is a direct child of the form
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  // over the slider thumbs (3), under the tooltips (6000) and list menus (9100)
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: $spacing-05;
+  padding: $spacing-05 $spacing-07;
+  background-color: $ui-02;
+  border-top: 1px solid $ui-03;
 }
 
-// The field keeps the width of every other one; the button sits beyond it.
-.address-row > *:first-child {
-  flex: 0 1 38rem;
+.save-bar .save-error {
+  flex: 1 1 20rem;
+  max-width: none;
+  // The notification style has a bottom margin of its own
+  margin: 0;
 }
 
-// Clear the label, so the button lines up with the input and not with its caption:
-// .bx--label is 1rem of line plus 0.5rem of margin.
-.detect-button {
-  flex-shrink: 0;
-  margin-top: 1.5rem;
+// Carbon gives a notification 18rem at least: too wide for a phone
+.settings-form ::v-deep .bx--inline-notification {
+  min-width: 0;
+}
+
+// Without it the browser sees a field under the bar as visible and does not scroll
+.settings-form ::v-deep * {
+  scroll-margin-bottom: 10rem;
+}
+
+// The bar is higher on a phone while the error shows
+.settings-form.save-failed ::v-deep * {
+  scroll-margin-bottom: 17rem;
+}
+
+.settings-form .save-bar ::v-deep * {
+  scroll-margin-bottom: 0;
+}
+
+@media (max-width: 55.98rem) {
+  .settings-section {
+    gap: $spacing-07;
+    padding: $spacing-06;
+  }
+
+  .section-intro {
+    flex-basis: 10rem;
+  }
+}
+
+@media (max-width: 41.98rem) {
+  .settings-section {
+    flex-direction: column;
+    gap: $spacing-05;
+    padding: $spacing-05;
+  }
+
+  .section-intro,
+  .section-body {
+    flex: none;
+  }
+
+  .save-bar {
+    padding: $spacing-05;
+  }
 }
 </style>
