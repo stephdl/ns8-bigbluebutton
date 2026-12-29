@@ -24,6 +24,7 @@ for evar in [
         "PUBLIC_IP",
         "PRIVATE_IP",
         "BEHIND_NAT",
+        "TURN_ENABLED",
         "TURN_EXT_SERVER",
         "ENABLE_RECORDING",
         "RECORDING_MAX_AGE_DAYS",

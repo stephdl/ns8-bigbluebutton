@@ -76,8 +76,8 @@ this account.
   recordings still waiting to be processed.
 - Recordings give the web player only, not MP4.
 - No SIP dial-in, no Collabora, no webhooks, no Prometheus exporter.
-- A restore, clone or move turns Let's Encrypt and TURN off. Turn them on again once the DNS and
-  the router point to the new node.
+- A restore, clone or move turns Let's Encrypt off. Turn it on again once the DNS points to the
+  new node.
 
 ## Testing
 
