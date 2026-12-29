@@ -38,7 +38,6 @@
     "bigbluebutton_fqdn": "BigBlueButton hostname (FQDN)",
     "enabled": "Enabled",
     "disabled": "Disabled",
-    "advanced": "Advanced",
     "configuring": "Configuring",
     "instance_configuration": "Configure BigBlueButton",
     "domain_already_used_in_traefik": "Domain already used in traefik",
@@ -103,7 +102,18 @@
     "certificate_mismatch_description": "Rooms still start, but every participant gets a browser warning for this address, and microphone and camera stay blocked until they accept it. Request a Let's Encrypt certificate above, or upload one for this hostname from Settings > TLS certificates.",
     "default_admin_title": "The default administrator password is still in use",
     "default_admin_description": "admin@nethserver.org still uses the password Nethesis,1234, which ships with the module and is therefore public. Sign in with it, create your own account with the Administrator role, then delete this one.",
-    "open_bigbluebutton": "Open BigBlueButton"
+    "open_bigbluebutton": "Open BigBlueButton",
+    "description": "Configure the web address, the network and the meetings",
+    "web_access": "Web access",
+    "web_access_description": "The address of the site and its certificate.",
+    "network_description": "The addresses announced to participants, and the ports audio and video need.",
+    "nat_traversal_description": "Relay the media of participants whose network blocks UDP.",
+    "recording_description": "Keep a recording of the meetings, and choose for how long.",
+    "features_description": "What moderators and participants can do in a meeting.",
+    "subtitles": "Subtitles",
+    "subtitles_description": "Live subtitles for participants who cannot hear.",
+    "welcome_description": "The text shown in the chat when a meeting starts.",
+    "retention_invalid": "Enter a number of days from 1 to 180"
   },
   "analytics": {
     "title": "Analytics",

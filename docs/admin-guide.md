@@ -131,9 +131,8 @@ rewrites the whole configuration: a missing field would reset a setting. Read th
 with `api-cli run module/bigbluebutton1/get-configuration`, change what you need and send the
 result back.
 
-Three fields behave differently when left out. `lets_encrypt` goes back to `false`, which the
-restore and clone rely on, so they never request a certificate for a name that does not resolve
-yet. `turn_enabled` keeps its current state. `turn_ext_secret` keeps its stored value, since
+Three fields behave differently when left out. `lets_encrypt` goes back to `false`.
+`turn_enabled` keeps its current state. `turn_ext_secret` keeps its stored value, since
 `get-configuration` only returns `turn_ext_secret_set`. Send an empty string to clear it.
 
 `host` is the host name of the site, with at least one dot. It must not be used by another
@@ -240,8 +239,8 @@ port and no TCP fallback, so TURN, built-in or external, is the single path for 
 
 The port is fixed, outside the NS8 allocator. Turning the server on fails if another service
 owns it. If one takes it later, the Status page shows it and the other settings still save. A
-restore, clone or move always lands with TURN off, like Let's Encrypt: the router must first
-send 3478 to the new node. Turn it back on after.
+restore, clone or move keeps TURN on: send 3478 to the new node on the router. It goes off only
+when the node has no IPv4 address to relay from.
 
 **The extra TURN server is the last resort.** Some networks block everything except TCP 443.
 Only TURNS on 443 gets through, and Traefik already owns 443 here. So it must live on another
@@ -353,8 +352,10 @@ BigBlueButton builds again at each start.
 **A restore loses every meeting in progress, and the recordings still waiting to be processed.**
 The raw media survives, but the job that would process it does not.
 
-A restore, clone or move gets new ports, and lands with Let's Encrypt and TURN off. Point the DNS
-and the router to the new node, forward the new LiveKit range, then turn them on in Settings.
+A restore, clone or move is an exact copy: same host name, accounts and settings, only Let's
+Encrypt is off. The host name is not refused, even while the source still uses it. The copy gets
+new ports. Point the DNS and the router to the new node, forward the new LiveKit range, then turn
+Let's Encrypt on in Settings.
 The TURN secret is kept. If the node addresses differ from the stored ones, the module announces
 the detected ones and warns: check them in Settings.
 

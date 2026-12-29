@@ -9,13 +9,15 @@
 # Re-run configure-module to rebuild what is derived from the environment: the
 # override files, the Traefik route and the LiveKit announced address.
 #
-# lets_encrypt is left out on purpose: the new node rarely has DNS pointing at it
-# yet, and a failed certificate request would fail the whole restore.
+# The copy keeps every setting of its source, host name included: only Let's
+# Encrypt goes off, since the DNS may still point to the old node and a refused
+# certificate would fail the whole action.
 #
 # Also the clone-module step, through a symlink.
 #
 
 import os
+import subprocess
 import sys
 import agent
 
@@ -34,10 +36,24 @@ def on_this_node(label, inherited, detected):
     return detected
 
 
+def turn_can_run(private, public):
+    """configure-module refuses TURN without an address of this node to relay from."""
+    if subprocess.run(["turn-relay-address", private, public], capture_output=True).returncode == 0:
+        return True
+    print(agent.SD_WARNING + "TURN is turned off: it needs an IPv4 address of this "
+          "node, set the LAN address in Settings", file=sys.stderr)
+    return False
+
+
+# A never configured instance stays so: no service starts and no route is added
+if not os.environ.get("TRAEFIK_HOST"):
+    sys.exit(0)
+
 inherited_private = os.environ.get("PRIVATE_IP", "")
 
 config = {
     "host": os.environ["TRAEFIK_HOST"],
+    "lets_encrypt": False,
     "public_address": on_this_node("public", os.environ["PUBLIC_IP"],
                                    os.environ.get("DETECTED_PUBLIC_IP", "")),
     # Empty means "do not advertise a LAN address": never filled in from detection.
@@ -45,8 +61,6 @@ config = {
                                     os.environ.get("DETECTED_PRIVATE_IP", ""))
                        if inherited_private else "",
     "turn_ext_server": os.environ.get("TURN_EXT_SERVER", ""),
-    # Off, like lets_encrypt: the router must first send 3478 to this node.
-    "turn_enabled": False,
     "enable_recording": os.environ.get("ENABLE_RECORDING", "false") == "true",
     "recording_max_age_days": int(os.environ.get("RECORDING_MAX_AGE_DAYS", "14")),
     "enable_learning_dashboard": os.environ.get("ENABLE_LEARNING_DASHBOARD", "true") == "true",
@@ -60,10 +74,14 @@ config = {
     "welcome_footer": os.environ.get("WELCOME_FOOTER", ""),
 }
 
+# A busy port 3478 is no reason to turn it off: eturnal retries until its source is removed
+config["turn_enabled"] = (os.environ.get("TURN_ENABLED") == "true"
+                          and turn_can_run(config["private_address"], config["public_address"]))
+
 response = agent.tasks.run(
     agent_id="module/" + os.environ["MODULE_ID"],
     action="configure-module",
     data=config,
 )
 
-agent.assert_exp(response["exit_code"] == 0, "configure-module failed during restore")
+agent.assert_exp(response["exit_code"] == 0, "configure-module subtask failed")

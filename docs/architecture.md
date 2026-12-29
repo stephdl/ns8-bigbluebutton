@@ -161,10 +161,14 @@ the backup. The two GraphQL databases are left out: `bbb-graphql-server` drops a
 `bbb_graphql` again at every start, and applies the metadata of `hasura_app` from the image.
 
 `restore-module` copies the settings back, loads the dumps in a temporary PostgreSQL container,
-adds the missing secrets, then runs `configure-module` with Let's Encrypt and TURN off. A backup
-taken before 4.0 carries no notes dump, and the restore skips it. When the
-detected addresses of the new node differ from the stored ones, it announces the detected ones.
-`clone-module` does the same, with a fresh database.
+adds the missing secrets, then runs `configure-module` with the settings of the source and Let's
+Encrypt off. The host name is accepted even while the source still uses it: `configure-module`
+only checks a new one. TURN goes off only when the node has no address to relay from. An instance
+that was never configured stays so. A backup taken before 4.0 carries no notes dump, and the
+restore skips it. When the detected addresses of the new node differ from the stored ones, it
+announces the detected ones.
+`clone-module` runs the same last steps. It loads no dump: the core copies the volumes, the
+database included.
 
 ## Update
 
