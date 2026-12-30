@@ -119,8 +119,7 @@ cluster-admin in `tests/outputs/browser/screenshot/`.
 
 ## Translations
 
-The UI is translated into English, French, Italian, German, Spanish, Portuguese, Brazilian
-Portuguese and Basque, in `ui/public/i18n/<lang>/translation.json`. This README and the pages
-of `docs/` are translated into French, Spanish, Italian and German, in `README.<lang>.md` and
-`docs/<lang>/`. The service topology, the packaging analysis and the BigBlueButton 4 page stay
-in English.
+The UI is translated into English, French, Italian, German, Spanish, Portuguese and Basque, in
+`ui/public/i18n/<lang>/translation.json`. This README and the pages of `docs/` are translated
+into French, Spanish, Italian and German, in `README.<lang>.md` and `docs/<lang>/`. The service
+topology, the packaging analysis and the BigBlueButton 4 page stay in English.

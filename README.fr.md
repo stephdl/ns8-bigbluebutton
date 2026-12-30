@@ -131,8 +131,8 @@ du module dans cluster-admin vers `tests/outputs/browser/screenshot/`.
 
 ## Traductions
 
-L'interface est traduite en anglais, français, italien, allemand, espagnol, portugais,
-portugais du Brésil et basque, dans `ui/public/i18n/<lang>/translation.json`. Ce README et les
-pages de `docs/` sont traduits en français, espagnol, italien et allemand, dans
-`README.<lang>.md` et `docs/<lang>/`. La topologie des services, l'analyse de l'empaquetage et
-la page sur BigBlueButton 4 restent en anglais.
+L'interface est traduite en anglais, français, italien, allemand, espagnol, portugais et
+basque, dans `ui/public/i18n/<lang>/translation.json`. Ce README et les pages de `docs/` sont
+traduits en français, espagnol, italien et allemand, dans `README.<lang>.md` et `docs/<lang>/`.
+La topologie des services, l'analyse de l'empaquetage et la page sur BigBlueButton 4 restent en
+anglais.

@@ -129,8 +129,7 @@ Modulseiten von cluster-admin in `tests/outputs/browser/screenshot/` aufnehmen.
 ## Übersetzungen
 
 Die Oberfläche ist ins Englische, Französische, Italienische, Deutsche, Spanische,
-Portugiesische, brasilianische Portugiesisch und Baskische übersetzt, in
-`ui/public/i18n/<lang>/translation.json`. Diese README und die Seiten in `docs/` sind ins
-Französische, Spanische, Italienische und Deutsche übersetzt, in `README.<lang>.md` und
-`docs/<lang>/`. Die Diensttopologie, die Paketierungsanalyse und die Seite zu BigBlueButton 4
-bleiben auf Englisch.
+Portugiesische und Baskische übersetzt, in `ui/public/i18n/<lang>/translation.json`. Diese
+README und die Seiten in `docs/` sind ins Französische, Spanische, Italienische und Deutsche
+übersetzt, in `README.<lang>.md` und `docs/<lang>/`. Die Diensttopologie, die
+Paketierungsanalyse und die Seite zu BigBlueButton 4 bleiben auf Englisch.

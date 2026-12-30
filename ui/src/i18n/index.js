@@ -1,5 +1,5 @@
-// Locale directories use an underscore, as pt_BR does, while the browser reports
-// pt-BR: try the regional file before falling back to the bare language.
+// The browser may report a regional language, like pt-BR: try a regional file, with an
+// underscore in its name, then the bare language.
 export async function loadLanguage(lang) {
   const candidates = [lang.replace("-", "_")];
   if (lang.includes("-")) {
