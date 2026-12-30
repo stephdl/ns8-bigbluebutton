@@ -1,5 +1,7 @@
 # Architecture
 
+**English** · [Français](fr/architecture.md) · [Español](es/architecture.md) · [Italiano](it/architecture.md) · [Deutsch](de/architecture.md)
+
 How ns8-bigbluebutton works inside. For the daily use of the module, see the
 [admin guide](admin-guide.md). What each systemd unit does, and in which order, is in
 [service topology](service-topology.md). The reasoning behind the port and rootless choices is in
@@ -60,7 +62,7 @@ userspace.
 | **Host network** | livekit, webrtc-sfu, bbb-webrtc-recorder, eturnal when TURN is on |
 
 The images come from `bigbluebutton/docker` at BigBlueButton 4.0.3, with LiveKit 1.13.11,
-Greenlight 3.9.2.1, PostgreSQL 16, Redis 8 and eturnal 1.12.3. They are pinned in
+Greenlight 3.9.4, PostgreSQL 16, Redis 8 and eturnal 1.12.3. They are pinned in
 `build-images.sh`.
 
 `recordings` and `bbb-webrtc-recorder` run only with `enable_recording`. `eturnal` runs only with
