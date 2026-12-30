@@ -1,5 +1,7 @@
 # Admin guide
 
+**English** · [Français](fr/admin-guide.md) · [Español](es/admin-guide.md) · [Italiano](it/admin-guide.md) · [Deutsch](de/admin-guide.md)
+
 This guide is for the NS8 administrator who runs the module. Meeting hosts and attendees have
 their own [user guide](user-guide.md). How the module works inside is in
 [architecture](architecture.md).
@@ -92,7 +94,7 @@ match the host name, or when the bootstrap password is still in use.
 **Recordings** lists the published recordings with their room, owner, start, end and duration.
 It deletes a recording on both sides, in Greenlight and on disk.
 
-**Learning analytics** lists the learning dashboards still on disk, with a link to each, and
+**Analytics** lists the learning dashboards still on disk, with a link to each, and
 deletes them.
 
 ## Settings

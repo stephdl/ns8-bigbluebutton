@@ -1,5 +1,7 @@
 # ns8-bigbluebutton
 
+**English** · [Français](README.fr.md) · [Español](README.es.md) · [Italiano](README.it.md) · [Deutsch](README.de.md)
+
 [BigBlueButton](https://bigbluebutton.org/) 4.0 for [NethServer 8](https://github.com/NethServer/ns8-core),
 ported from the community [bigbluebutton/docker](https://github.com/bigbluebutton/docker)
 compose stack. Run video meetings with audio, cameras, screen sharing, a whiteboard, shared
@@ -90,7 +92,7 @@ tests/unit/run.sh
 
 The CI runs them before it builds the images.
 
-The Robot Framework tests in [tests/](tests/) run on a NS8 node. They install the module, check
+The Robot Framework tests in [tests/](tests/) run on an NS8 node. They install the module, check
 the port ranges, the secrets, LiveKit, the subtitles, the TURN server, the API with a real
 meeting, Greenlight, the admission of a participant and the maintenance timer, then remove the
 module.
@@ -115,8 +117,10 @@ run-ns8-tests <NODE_ADDR> ghcr.io/stephdl/bigbluebutton:latest
 Add `RUN_UI_TESTS=true` to also run the cases tagged `ui`, which capture the module pages of
 cluster-admin in `tests/outputs/browser/screenshot/`.
 
-## UI translation
+## Translations
 
-Translated with [Weblate](https://hosted.weblate.org/projects/ns8/).
-Only `ui/public/i18n/en/translation.json` is edited by hand; the other languages
-are generated.
+The UI is translated into English, French, Italian, German, Spanish, Portuguese, Brazilian
+Portuguese and Basque, in `ui/public/i18n/<lang>/translation.json`. This README and the pages
+of `docs/` are translated into French, Spanish, Italian and German, in `README.<lang>.md` and
+`docs/<lang>/`. The service topology, the packaging analysis and the BigBlueButton 4 page stay
+in English.
